@@ -1,19 +1,38 @@
-import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import {
+  DEVICE_COOKIE_NAME,
+  getDeviceCookieOptions,
+  SESSION_COOKIE_NAME,
+} from "@/lib/session-config";
 
 export function proxy(request: NextRequest) {
-  const token = request.cookies.get("session")?.value;
+  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const deviceId = request.cookies.get(DEVICE_COOKIE_NAME)?.value;
   const { pathname } = request.nextUrl;
 
-  if (pathname === "/login") {
+  const publicPaths = new Set([
+    "/login",
+    "/activate",
+    "/forget",
+    "/api/auth/login",
+    "/api/auth/activate",
+    "/api/auth/logout",
+    "/api/admin/whitelist",
+  ]);
+
+  if (publicPaths.has(pathname)) {
     return NextResponse.next();
   }
 
-  if (!token) {
+  if (!sessionToken || !deviceId) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+  response.cookies.set(DEVICE_COOKIE_NAME, deviceId, getDeviceCookieOptions());
+
+  return response;
 }
 
 export const config = {
