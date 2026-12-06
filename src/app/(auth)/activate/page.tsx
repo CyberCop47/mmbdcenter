@@ -68,8 +68,8 @@ export default function ActivatePage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 py-12 text-zinc-50">
-      <div className="w-full max-w-sm">
+    <main className="flex h-full w-full items-center justify-center bg-zinc-950 px-6 py-12 text-zinc-50 rounded-2xl">
+      <div className="w-full">
         <div className="mb-8 text-center">
           <h1 className="text-2xl font-semibold tracking-tight">
             Activate your account
