@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashToken, isOpaqueToken } from "@/lib/session";
-import { SESSION_COOKIE_NAME } from "@/lib/session-config";
+import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/lib/session-config";
 
 export async function POST() {
   const cookieStore = await cookies();
@@ -16,6 +16,7 @@ export async function POST() {
     }
 
     cookieStore.delete(SESSION_COOKIE_NAME);
+    cookieStore.delete(DEVICE_COOKIE_NAME);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Logout failed", error);

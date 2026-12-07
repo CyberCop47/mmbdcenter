@@ -2,7 +2,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import LogoutButton from "@/app/logout-button";
+import Footer from "@/components/universal/footer";
+import Header from "@/components/universal/header";
+import VehicleSearchPanel from "@/components/universal/vehicle-search-panel";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
 import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/lib/session-config";
@@ -40,42 +42,16 @@ async function AuthenticatedHome() {
   if (!user || !user.isActivated) redirect("/login");
 
   return (
-    <main className="min-h-screen bg-zinc-950 px-6 py-10 text-zinc-50">
-      <div className="mx-auto max-w-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm text-zinc-500">Signed in as</p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight">
-              {user.name ?? user.phone}
-            </h1>
-          </div>
-          <LogoutButton />
-        </div>
-        <p className="mt-2 text-sm text-zinc-500">
-          {user.dealership} · <span className="uppercase">{user.role}</span>
-        </p>
-
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
-            <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-              Status
-            </p>
-            <p className="mt-2 text-lg font-medium text-emerald-400">
-              {user.isActivated ? "Active" : "Inactive"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
-            <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-              Phone
-            </p>
-            <p className="mt-2 text-lg font-medium">{user.phone}</p>
-          </div>
-        </div>
-
-        <p className="mt-10 text-sm text-zinc-500">
-          This is a demo main page. Replace with real dashboard UI later.
-        </p>
+    <main className="flex min-h-dvh w-full flex-col bg-zinc-950 text-zinc-50">
+      <Header userName={user.name?.trim() || user.phone} />
+      <div className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 items-stretch gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(18rem,0.7fr)_minmax(0,2fr)] lg:p-8">
+        <VehicleSearchPanel />
+        <section
+          aria-label="Vehicle listings"
+          className="min-h-[28rem] rounded-2xl border border-zinc-800 bg-zinc-900/50 lg:h-[min(75vh,48rem)]"
+        />
       </div>
+      <Footer />
     </main>
   );
 }
