@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 type SortField = "price" | "mileage";
 type SortDirection = "asc" | "desc";
@@ -346,96 +346,35 @@ function RangeControls({
   );
 }
 
-function HybridDropdown({
-  value,
+function HybridOptions({
+  selected,
   onChange,
 }: {
-  value: string;
-  onChange: (value: string) => void;
+  selected: { hybrid: boolean; nonHybrid: boolean };
+  onChange: (option: "hybrid" | "nonHybrid") => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const options = [
-    { value: "any", label: "Any" },
-    { value: "yes", label: "Yes" },
-    { value: "no", label: "No" },
-  ];
-  const selectedLabel =
-    options.find((option) => option.value === value)?.label ?? "Any";
-
-  useEffect(() => {
-    if (!open) return;
-
-    function closeOnOutsideClick(event: PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        !dropdownRef.current?.contains(event.target)
-      ) {
-        setOpen(false);
-      }
-    }
-
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-
-    document.addEventListener("pointerdown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-
   return (
-    <div className="relative" ref={dropdownRef}>
-      <button
-        type="button"
-        aria-label={`Hybrid system: ${selectedLabel}`}
-        aria-expanded={open}
-        aria-controls="hybrid-filter-options"
-        aria-haspopup="true"
-        onClick={() => setOpen((isOpen) => !isOpen)}
-        className="flex w-full items-center justify-between rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-      >
-        {selectedLabel}
-        <ChevronDown
-          aria-hidden="true"
-          className={`size-4 text-zinc-500 transition-transform duration-200 ${
-            open ? "rotate-180" : ""
+    <div className="grid grid-cols-2 gap-2">
+      {(
+        [
+          ["hybrid", "Hybrid"],
+          ["nonHybrid", "Non-hybrid"],
+        ] as const
+      ).map(([option, label]) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={selected[option]}
+          onClick={() => onChange(option)}
+          className={`rounded-lg border px-3 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            selected[option]
+              ? "border-accent/50 bg-accent/10 text-accent"
+              : "border-zinc-800 bg-zinc-950/50 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
           }`}
-        />
-      </button>
-
-      <div
-        id="hybrid-filter-options"
-        aria-hidden={!open}
-        inert={!open}
-        className={`absolute bottom-full left-0 right-0 z-20 mb-2 origin-bottom rounded-xl border border-zinc-800 bg-zinc-900 p-1.5 shadow-xl shadow-black/30 transition-all duration-200 ${
-          open
-            ? "visible translate-y-0 scale-100 opacity-100"
-            : "invisible translate-y-2 scale-95 opacity-0"
-        }`}
-      >
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={value === option.value}
-            onClick={() => {
-              onChange(option.value);
-              setOpen(false);
-            }}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm text-zinc-200 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            {option.label}
-            {value === option.value && (
-              <Check aria-hidden="true" className="size-4 text-accent" />
-            )}
-          </button>
-        ))}
-      </div>
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -448,7 +387,7 @@ export default function VehicleSearchPanel() {
     from: "",
     to: "",
   });
-  const [hybrid, setHybrid] = useState("any");
+  const [hybrid, setHybrid] = useState({ hybrid: true, nonHybrid: true });
   const [sort, setSort] = useState<{
     field: SortField;
     direction: SortDirection;
@@ -479,19 +418,23 @@ export default function VehicleSearchPanel() {
   const priceSummary = formatRange(price, "৳");
   const mileageSummary = formatRange(mileage, "", " km");
   const hybridSummary =
-    hybrid === "any" ? "Any" : hybrid === "yes" ? "Yes" : "No";
+    hybrid.hybrid && hybrid.nonHybrid
+      ? "Both"
+      : hybrid.hybrid
+        ? "Hybrid"
+        : "Non-hybrid";
 
   return (
-    <section className="flex h-[min(75vh,48rem)] min-h-[min(32rem,75vh)] w-full flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/80 shadow-lg shadow-black/10">
+    <section className="flex h-[min(75vh,48rem)] min-h-[min(32rem,75vh)] w-full flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/80 shadow-lg shadow-black/10 p-6 ">
       <form
         onSubmit={(event) => {
           event.preventDefault();
           setApplied(true);
         }}
-        className="flex min-h-0 flex-1 flex-col"
+        className="flex min-h-0 flex-1 flex-col gap-6"
       >
-        <div className="shrink-0 border-b border-zinc-800 p-5 sm:p-6">
-          <div className="mb-5 flex items-center gap-3">
+        <div className="shrink-0 flex flex-col gap-6">
+          <div className="flex items-center gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent ring-1 ring-accent/15">
               <Search aria-hidden="true" className="size-5" />
             </span>
@@ -520,8 +463,8 @@ export default function VehicleSearchPanel() {
           </label>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 sm:px-6">
-          <div className="flex items-center gap-2 py-4">
+        <section className="flex min-h-0 flex-1 flex-col justify-between gap-4 rounded-xl border border-zinc-800 p-4">
+          <div className="flex shrink-0 items-center gap-2">
             <SlidersHorizontal
               aria-hidden="true"
               className="size-4 text-accent"
@@ -531,89 +474,95 @@ export default function VehicleSearchPanel() {
             </h2>
           </div>
 
-          <FilterSection
-            title="Price"
-            summary={priceSummary}
-            open={openFilter === "price"}
-            onToggle={() =>
-              setOpenFilter((current) => (current === "price" ? null : "price"))
-            }
-          >
-            <RangeControls
-              label="Price"
-              unit="BDT"
-              step={PRICE_STEP}
-              max={PRICE_MAX}
-              values={price}
-              onChange={(values) => setRange(setPrice, values)}
-              sortDirection={sort?.field === "price" ? sort.direction : null}
-              onSortChange={(direction) => setSortBy("price", direction)}
-            />
-          </FilterSection>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <FilterSection
+              title="Price"
+              summary={priceSummary}
+              open={openFilter === "price"}
+              onToggle={() =>
+                setOpenFilter((current) =>
+                  current === "price" ? null : "price",
+                )
+              }
+            >
+              <RangeControls
+                label="Price"
+                unit="BDT"
+                step={PRICE_STEP}
+                max={PRICE_MAX}
+                values={price}
+                onChange={(values) => setRange(setPrice, values)}
+                sortDirection={sort?.field === "price" ? sort.direction : null}
+                onSortChange={(direction) => setSortBy("price", direction)}
+              />
+            </FilterSection>
 
-          <FilterSection
-            title="Mileage"
-            summary={mileageSummary}
-            open={openFilter === "mileage"}
-            onToggle={() =>
-              setOpenFilter((current) =>
-                current === "mileage" ? null : "mileage",
-              )
-            }
-          >
-            <RangeControls
-              label="Mileage"
-              unit="km"
-              step={MILEAGE_STEP}
-              max={MILEAGE_MAX}
-              values={mileage}
-              onChange={(values) => setRange(setMileage, values)}
-              sortDirection={sort?.field === "mileage" ? sort.direction : null}
-              onSortChange={(direction) => setSortBy("mileage", direction)}
-            />
-          </FilterSection>
+            <FilterSection
+              title="Mileage"
+              summary={mileageSummary}
+              open={openFilter === "mileage"}
+              onToggle={() =>
+                setOpenFilter((current) =>
+                  current === "mileage" ? null : "mileage",
+                )
+              }
+            >
+              <RangeControls
+                label="Mileage"
+                unit="km"
+                step={MILEAGE_STEP}
+                max={MILEAGE_MAX}
+                values={mileage}
+                onChange={(values) => setRange(setMileage, values)}
+                sortDirection={
+                  sort?.field === "mileage" ? sort.direction : null
+                }
+                onSortChange={(direction) => setSortBy("mileage", direction)}
+              />
+            </FilterSection>
 
-          <FilterSection
-            title="Hybrid"
-            summary={hybridSummary}
-            open={openFilter === "hybrid"}
-            onToggle={() =>
-              setOpenFilter((current) =>
-                current === "hybrid" ? null : "hybrid",
-              )
-            }
-          >
-            <HybridDropdown
-              value={hybrid}
-              onChange={(value) => {
-                setHybrid(value);
-                setApplied(false);
-              }}
-            />
-          </FilterSection>
-        </div>
+            <FilterSection
+              title="Hybrid"
+              summary={hybridSummary}
+              open={openFilter === "hybrid"}
+              onToggle={() =>
+                setOpenFilter((current) =>
+                  current === "hybrid" ? null : "hybrid",
+                )
+              }
+            >
+              <HybridOptions
+                selected={hybrid}
+                onChange={(option) => {
+                  setHybrid((current) => {
+                    const next = { ...current, [option]: !current[option] };
+                    return next.hybrid || next.nonHybrid ? next : current;
+                  });
+                  setApplied(false);
+                }}
+              />
+            </FilterSection>
+          </div>
 
-        <div className="shrink-0 border-t border-zinc-800 bg-zinc-900 px-5 py-4 sm:px-6">
-          <button
-            type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-zinc-950 shadow-lg shadow-accent/10 transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 active:scale-[0.99]"
-          >
-            {applied ? (
-              <>
-                <Check aria-hidden="true" className="size-4" />
-                Filters applied
-              </>
-            ) : (
-              "Apply filters"
-            )}
-          </button>
-          <p
-            aria-live="polite"
-            className="mt-2 min-h-4 text-center text-xs text-zinc-500"
-          >
-            {applied ? "Your search filters are up to date." : ""}
-          </p>
-        </div>
+          <div className="mt-auto shrink-0">
+            <button
+              type="submit"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-zinc-950 shadow-lg shadow-accent/10 transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 active:scale-[0.99]"
+            >
+              {applied ? (
+                <>
+                  <Check aria-hidden="true" className="size-4" />
+                  Filters applied
+                </>
+              ) : (
+                "Apply filters"
+              )}
+            </button>
+            <p aria-live="polite" className="text-center text-xs text-zinc-500">
+              {applied ? "Your search filters are up to date." : ""}
+            </p>
+          </div>
+        </section>
       </form>
     </section>
   );

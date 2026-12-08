@@ -1,5 +1,13 @@
 import type { Metadata } from "next";
-import "./globals.css";  
+import { Red_Rose } from "next/font/google";
+import "./globals.css";
+
+const redRose = Red_Rose({
+  weight: "700",
+  subsets: ["latin"],
+  variable: "--font-red-rose-face",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Nitrous Auto",
@@ -8,7 +16,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
+    <html lang="en" className={redRose.variable}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

@@ -98,8 +98,10 @@ Activation is **not public self-registration**:
    pending `STAFF` account. The API returns a random activation code and stores
    its SHA-256 hash plus authenticated ciphertext. The code expires after 24
    hours; reissuing a code invalidates the previous one. Admins can reveal valid
-   codes through the protected dashboard while they remain valid. Give codes
-   directly to verified people in person.
+   activation links through the protected dashboard while they remain valid.
+   Each link carries the phone and one-time code in the URL fragment; the
+   activation page fills those fields and immediately removes the fragment
+   from browser history. Give links directly to verified people in person.
 3. The person visits `/activate`, enters the phone, activation code, name, and
    password. Activation accepts `{ phone, activationCode, name, password }`,
    verifies the stored code hash and expiry, then atomically consumes the code

@@ -3,7 +3,7 @@
 import { ArrowRight, Check, Lock, Phone, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function ActivatePage() {
   const router = useRouter();
@@ -15,6 +15,21 @@ export default function ActivatePage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const linkedDetails = new URLSearchParams(window.location.hash.slice(1));
+    const linkedPhone = linkedDetails.get("phone");
+    const linkedCode = linkedDetails.get("activationCode");
+    if (!linkedPhone || !linkedCode) return;
+
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
+    setPhone(linkedPhone);
+    setActivationCode(linkedCode);
+  }, []);
 
   async function handleSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();

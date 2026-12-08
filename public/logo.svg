@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 2000 2000">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #fff;
+      }
+
+      .cls-2 {
+        fill: none;
+      }
+
+      .cls-3 {
+        fill: #1c1c1c;
+      }
+
+      .cls-4 {
+        fill: #0a4a8a;
+      }
+
+      .cls-5 {
+        clip-path: url(#clippath-1);
+      }
+
+      .cls-6 {
+        clip-path: url(#clippath-2);
+      }
+
+      .cls-7 {
+        clip-path: url(#clippath);
+      }
+    </style>
+    <clipPath id="clippath">
+      <polygon class="cls-2" points="628.92 1304.94 343.11 1304.94 343.11 695.06 981.03 695.06 628.92 1304.94"/>
+    </clipPath>
+    <clipPath id="clippath-1">
+      <polygon class="cls-2" points="481.08 1304.94 206.66 1304.94 206.66 695.06 819.16 695.06 481.08 1304.94"/>
+    </clipPath>
+    <clipPath id="clippath-2">
+      <polygon class="cls-2" points="469.02 1304.94 206.66 1304.94 206.66 695.06 792.24 695.06 469.02 1304.94"/>
+    </clipPath>
+  </defs>
+  <rect class="cls-3" x="521.17" y="117.4" width="925.01" height="1765.21" transform="translate(1983.6693 16.3307) rotate(90)"/>
+  <polygon class="cls-1" points="1761.57 1304.94 1606.9 1304.94 1599.7 695.06 1761.57 695.06 1761.57 1304.94"/>
+  <polygon class="cls-4" points="1124.1 1304.94 838.28 1304.94 1190.4 695.06 1476.21 695.06 1124.1 1304.94"/>
+  <polygon class="cls-4" points="819.16 975.43 819.16 1304.94 981.03 1304.94 981.03 695.06 819.16 975.43"/>
+  <polygon class="cls-1" points="1409.46 1304.94 1123.64 1304.94 1475.76 695.06 1761.57 695.06 1409.46 1304.94"/>
+  <polygon class="cls-3" points="254.39 1304.94 238.43 1304.94 320.69 695.06 606.5 695.06 254.39 1304.94"/>
+  <g class="cls-7">
+    <g>
+      <rect class="cls-4" x="343.11" y="1248.06" width="637.93" height="56.86"/>
+      <rect class="cls-4" x="343.11" y="1169.06" width="637.93" height="56.86"/>
+      <rect class="cls-4" x="343.11" y="1090.06" width="637.93" height="56.86"/>
+      <rect class="cls-4" x="343.11" y="1011.06" width="637.93" height="56.86"/>
+      <rect class="cls-4" x="343.11" y="932.06" width="637.93" height="56.86"/>
+      <rect class="cls-4" x="343.11" y="853.06" width="637.93" height="56.86"/>
+      <rect class="cls-4" x="343.11" y="774.06" width="637.93" height="56.86"/>
+      <rect class="cls-4" x="343.11" y="695.06" width="637.93" height="56.86"/>
+    </g>
+  </g>
+  <polygon class="cls-3" points="343.48 1304.94 238.43 1304.94 409.78 695.06 695.6 695.06 343.48 1304.94"/>
+  <g class="cls-5">
+    <g>
+      <rect class="cls-4" x="206.66" y="1248.06" width="612.5" height="28.55"/>
+      <rect class="cls-4" x="206.66" y="1169.06" width="612.5" height="28.55"/>
+      <rect class="cls-4" x="206.66" y="1090.06" width="612.5" height="28.55"/>
+      <rect class="cls-4" x="206.66" y="1011.06" width="612.5" height="28.55"/>
+      <rect class="cls-4" x="206.66" y="932.06" width="612.5" height="28.55"/>
+      <rect class="cls-4" x="206.66" y="853.06" width="612.5" height="28.55"/>
+      <rect class="cls-4" x="206.66" y="774.06" width="612.5" height="28.55"/>
+      <rect class="cls-4" x="206.66" y="695.06" width="612.5" height="28.55"/>
+    </g>
+  </g>
+  <polygon class="cls-3" points="274.33 1304.94 133.88 1304.94 190.89 695.06 447 695.06 274.33 1304.94"/>
+  <g class="cls-6">
+    <g>
+      <polygon class="cls-4" points="206.66 1262.58 792.24 1262.58 792.24 1248.06 214.67 1248.06 206.66 1262.58"/>
+      <polygon class="cls-4" points="206.66 1183.58 792.24 1183.58 792.24 1169.06 214.67 1169.06 206.66 1183.58"/>
+      <polygon class="cls-4" points="206.66 1104.58 792.24 1104.58 792.24 1090.06 214.67 1090.06 206.66 1104.58"/>
+      <polygon class="cls-4" points="206.66 1025.58 792.24 1025.58 792.24 1011.06 214.67 1011.06 206.66 1025.58"/>
+      <polygon class="cls-4" points="206.66 946.58 792.24 946.58 792.24 932.06 214.67 932.06 206.66 946.58"/>
+      <polygon class="cls-4" points="206.66 867.58 792.24 867.58 792.24 853.06 214.67 853.06 206.66 867.58"/>
+      <polygon class="cls-4" points="206.66 788.58 792.24 788.58 792.24 774.06 214.67 774.06 206.66 788.58"/>
+      <polygon class="cls-4" points="206.66 709.58 792.24 709.58 792.24 695.06 214.67 695.06 206.66 709.58"/>
+    </g>
+  </g>
+</svg>

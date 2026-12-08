@@ -71,7 +71,7 @@ export default function Header({ userName }: HeaderProps) {
   }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-30 flex w-full items-center justify-between border-b border-zinc-800 bg-zinc-900/95 px-4 py-3 backdrop-blur sm:px-6">
+    <header className="sticky top-0 z-30 flex w-full items-center justify-between border-b border-zinc-300 bg-zinc-200/95 px-4 py-3 backdrop-blur sm:px-6">
       <Link
         href="/"
         aria-label="Nitrous Auto dashboard"

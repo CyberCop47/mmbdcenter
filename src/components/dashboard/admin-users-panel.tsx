@@ -179,6 +179,11 @@ function getRemainingTime(expiresAt: string, now: number) {
   return `${hours}h ${minutes}m remaining`;
 }
 
+function getActivationLink(phone: string, activationCode: string) {
+  const details = new URLSearchParams({ phone, activationCode });
+  return `/activate#${details.toString()}`;
+}
+
 function Modal({
   title,
   onClose,
@@ -520,13 +525,17 @@ export default function AdminUsersPanel() {
     if (loaded) setDialog({ kind: "codes" });
   }
 
-  async function handleCopyCode(code: string) {
+  async function handleCopyLink(phoneToCopy: string, code: string) {
     try {
-      await navigator.clipboard.writeText(code);
+      const link = new URL(
+        getActivationLink(phoneToCopy, code),
+        window.location.origin,
+      );
+      await navigator.clipboard.writeText(link.toString());
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      setActionError("Could not copy the code. Select and copy it manually.");
+      setActionError("Could not copy the activation link. Please try again.");
     }
   }
 
@@ -942,17 +951,22 @@ export default function AdminUsersPanel() {
       {dialog?.kind === "issued" && issuedCode && (
         <Modal onClose={closeDialog} title="Activation code issued">
           <p className="text-sm text-zinc-400">
-            Give this one-time code to {issuedCode.phone} in person. It expires{" "}
-            {new Date(issuedCode.expiresAt).toLocaleString()}.
+            Share this one-time activation link with {issuedCode.phone}. It
+            expires {new Date(issuedCode.expiresAt).toLocaleString()}.
           </p>
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-zinc-950 p-3">
-            <code className="min-w-0 flex-1 select-all break-all font-mono text-accent">
-              {issuedCode.code}
-            </code>
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-zinc-950 p-3">
+            <a
+              className="min-w-0 flex-1 break-all font-mono text-sm text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
+              href={getActivationLink(issuedCode.phone, issuedCode.code)}
+            >
+              Open activation page
+            </a>
             <button
-              aria-label="Copy activation code"
+              aria-label="Copy activation link"
               className={buttonClassName}
-              onClick={() => void handleCopyCode(issuedCode.code)}
+              onClick={() =>
+                void handleCopyLink(issuedCode.phone, issuedCode.code)
+              }
               type="button"
             >
               {copied ? (
@@ -960,7 +974,7 @@ export default function AdminUsersPanel() {
               ) : (
                 <Clipboard aria-hidden="true" className="size-4" />
               )}
-              {copied ? "Copied" : "Copy"}
+              {copied ? "Copied" : "Copy link"}
             </button>
           </div>
         </Modal>
@@ -995,19 +1009,29 @@ export default function AdminUsersPanel() {
                     )}
                   </div>
                   <div className="mt-3 flex items-center gap-2">
-                    <code className="min-w-0 flex-1 select-all break-all rounded-lg bg-zinc-900 px-3 py-2 font-mono text-sm text-accent">
-                      {user.activationCode}
-                    </code>
+                    <a
+                      className="min-w-0 flex-1 break-all rounded-lg bg-zinc-900 px-3 py-2 font-mono text-sm text-accent underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
+                      href={getActivationLink(
+                        user.phone,
+                        user.activationCode ?? "",
+                      )}
+                    >
+                      Open activation page
+                    </a>
                     {user.activationCode && (
                       <button
-                        aria-label={`Copy code for ${user.phone}`}
+                        aria-label={`Copy activation link for ${user.phone}`}
                         className={buttonClassName}
                         onClick={() =>
-                          void handleCopyCode(user.activationCode ?? "")
+                          void handleCopyLink(
+                            user.phone,
+                            user.activationCode ?? "",
+                          )
                         }
                         type="button"
                       >
                         <Clipboard aria-hidden="true" className="size-4" />
+                        <span className="sr-only">Copy link</span>
                       </button>
                     )}
                   </div>
