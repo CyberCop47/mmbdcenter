@@ -75,9 +75,9 @@ export default function Header({ userName }: HeaderProps) {
       <Link
         href="/"
         aria-label="Nitrous Auto dashboard"
-        className="group flex min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
+        className="group flex min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-lg font-black tracking-tight text-zinc-950 transition group-hover:bg-white">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-lg font-black tracking-tight text-zinc-950 transition group-hover:bg-accent/90">
           N
         </span>
         <span className="hidden text-base font-semibold tracking-wide text-zinc-100 sm:block">
@@ -90,7 +90,7 @@ export default function Header({ userName }: HeaderProps) {
           type="button"
           aria-label="Change language"
           title="Change language"
-          className="flex size-10 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
+          className="flex size-10 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Languages aria-hidden="true" className="size-5" />
         </button>
@@ -99,7 +99,7 @@ export default function Header({ userName }: HeaderProps) {
           type="button"
           aria-label="Hide prices"
           title="Hide prices"
-          className="group flex size-10 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-red-500/10 hover:text-red-400 hover:drop-shadow-[0_0_8px_rgba(248,113,113,0.65)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+          className="group flex size-10 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <DollarSign
             aria-hidden="true"
@@ -113,15 +113,15 @@ export default function Header({ userName }: HeaderProps) {
             aria-expanded={menuOpen}
             aria-haspopup="true"
             onClick={() => setMenuOpen((open) => !open)}
-            className="flex max-w-[min(48vw,16rem)] items-center gap-2 rounded-xl border border-transparent py-1.5 pl-1.5 pr-2 text-sm text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 sm:gap-3 sm:pl-2 sm:pr-3"
+            className="flex max-w-[min(48vw,16rem)] items-center gap-2 rounded-xl border border-transparent py-1.5 pl-1.5 pr-2 text-sm text-zinc-200 transition hover:border-accent/30 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:gap-3 sm:pl-2 sm:pr-3"
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-zinc-200">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
               <UserRound aria-hidden="true" className="size-[18px]" />
             </span>
             <span className="truncate font-medium">{userName}</span>
             <ChevronDown
               aria-hidden="true"
-              className={`size-4 shrink-0 text-zinc-500 transition-transform duration-200 ${
+              className={`size-4 shrink-0 text-accent/70 transition-transform duration-200 ${
                 menuOpen ? "rotate-180" : ""
               }`}
             />
@@ -136,24 +136,24 @@ export default function Header({ userName }: HeaderProps) {
             }`}
           >
             <Link
-              href="/"
+              href="/dashboard"
               onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-zinc-200 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-zinc-200 transition hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <LayoutDashboard
                 aria-hidden="true"
-                className="size-4 text-zinc-400"
+                className="size-4 text-accent/80"
               />
               Dashboard
             </Link>
-            <button
-              type="button"
+            <Link
+              href="/settings"
               onClick={() => setMenuOpen(false)}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-zinc-200 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-zinc-200 transition hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <Settings aria-hidden="true" className="size-4 text-zinc-400" />
+              <Settings aria-hidden="true" className="size-4 text-accent/80" />
               Settings
-            </button>
+            </Link>
             <div className="my-1.5 border-t border-zinc-800" />
             {logoutError && (
               <p

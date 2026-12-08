@@ -1,6 +1,10 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
+import {
+  decryptActivationCode,
+  encryptActivationCode,
+} from "@/lib/activation-codes";
 import { prisma } from "@/lib/prisma";
 import {
   createOpaqueToken,
@@ -47,12 +51,15 @@ function authorizationError(
   return null;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const authorization = await authorizeAdmin();
   const errorResponse = authorizationError(authorization);
   if (errorResponse) return errorResponse;
 
   try {
+    const revealCodes =
+      new URL(request.url).searchParams.get("revealCodes") === "true";
+    const now = new Date();
     const users = await prisma.user.findMany({
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -60,16 +67,42 @@ export async function GET() {
         id: true,
         phone: true,
         name: true,
+        username: true,
         dealership: true,
         role: true,
         isActivated: true,
+        isDeleted: true,
+        deletedAt: true,
+        deletionReason: true,
+        activationCodeEncrypted: revealCodes,
         activationExpiresAt: true,
         createdAt: true,
       },
     });
 
     return NextResponse.json(
-      { users },
+      {
+        users: users.map((user) => {
+          const { activationCodeEncrypted, ...publicUser } = user;
+          const codeIsValid =
+            !user.isActivated &&
+            !user.isDeleted &&
+            user.activationExpiresAt !== null &&
+            user.activationExpiresAt > now;
+
+          return {
+            ...publicUser,
+            ...(revealCodes
+              ? {
+                  activationCode:
+                    codeIsValid && activationCodeEncrypted
+                      ? decryptActivationCode(activationCodeEncrypted)
+                      : null,
+                }
+              : {}),
+          };
+        }),
+      },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -106,6 +139,8 @@ export async function POST(request: Request) {
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
   const dealership =
     typeof body.dealership === "string" ? body.dealership.trim() : "";
+  const reissue = body.reissue === true;
+  const overrideDeleted = body.overrideDeleted === true;
   if (!phone || phone.length > 32 || !dealership || dealership.length > 120) {
     return NextResponse.json(
       {
@@ -116,37 +151,192 @@ export async function POST(request: Request) {
     );
   }
 
-  const activationCode = createOpaqueToken();
-  const activationCodeHash = hashToken(activationCode);
-  const activationExpiresAt = new Date(Date.now() + ACTIVATION_CODE_TTL_MS);
+  if (reissue && overrideDeleted) {
+    return NextResponse.json(
+      { error: "Code reissue and deleted-number override cannot be combined" },
+      { status: 400 },
+    );
+  }
 
   try {
     const existing = await prisma.user.findUnique({
       where: { phone },
-      select: { id: true, isActivated: true, passwordHash: true, role: true },
+      select: {
+        id: true,
+        phone: true,
+        name: true,
+        username: true,
+        dealership: true,
+        role: true,
+        isActivated: true,
+        isDeleted: true,
+        deletedAt: true,
+        deletionReason: true,
+        passwordHash: true,
+      },
     });
 
-    if (
-      existing &&
-      (existing.isActivated ||
-        existing.passwordHash ||
-        existing.role !== "STAFF")
-    ) {
+    const deletedNumber = await prisma.deletedUserNumber.findUnique({
+      where: { phone },
+    });
+    const numberWasDeleted = existing?.isDeleted || Boolean(deletedNumber);
+
+    if (numberWasDeleted && !overrideDeleted) {
       return NextResponse.json(
-        { error: "This phone number already belongs to an active account" },
+        existing?.isDeleted
+          ? {
+              error: "This number was deleted",
+              deletedUser: {
+                phone: existing.phone,
+                name: existing.name,
+                username: existing.username,
+                dealership: existing.dealership,
+                reason: existing.deletionReason,
+                deletedAt: existing.deletedAt,
+              },
+            }
+          : {
+              error: "This number was permanently deleted",
+              deletedNumber,
+            },
         { status: 409 },
       );
     }
 
-    if (existing) {
+    if (overrideDeleted && !numberWasDeleted) {
+      if (existing) {
+        return NextResponse.json(
+          {
+            error: "This number is already registered",
+            existingUser: {
+              phone: existing.phone,
+              name: existing.name,
+              username: existing.username,
+              dealership: existing.dealership,
+              role: existing.role,
+              isActivated: existing.isActivated,
+            },
+          },
+          { status: 409 },
+        );
+      }
+
+      return NextResponse.json(
+        { error: "This number is no longer marked as deleted. Try again." },
+        { status: 409 },
+      );
+    }
+
+    if (existing && !existing.isDeleted && !reissue) {
+      return NextResponse.json(
+        {
+          error: "This number is already registered",
+          existingUser: {
+            phone: existing.phone,
+            name: existing.name,
+            username: existing.username,
+            dealership: existing.dealership,
+            role: existing.role,
+            isActivated: existing.isActivated,
+          },
+        },
+        { status: 409 },
+      );
+    }
+
+    if (
+      reissue &&
+      (!existing ||
+        existing.isActivated ||
+        existing.isDeleted ||
+        existing.passwordHash ||
+        existing.role !== "STAFF")
+    ) {
+      return NextResponse.json(
+        { error: "An activation code cannot be reissued for this account" },
+        { status: 409 },
+      );
+    }
+
+    const activationCode = createOpaqueToken();
+    const activationCodeHash = hashToken(activationCode);
+    const activationCodeEncrypted = encryptActivationCode(activationCode);
+    const activationExpiresAt = new Date(Date.now() + ACTIVATION_CODE_TTL_MS);
+
+    if (overrideDeleted && existing?.isDeleted) {
+      const restored = await prisma.$transaction(async (transaction) => {
+        const updated = await transaction.user.updateMany({
+          where: { id: existing.id, isDeleted: true },
+          data: {
+            name: null,
+            username: null,
+            passwordHash: null,
+            dealership,
+            role: "STAFF",
+            isActivated: false,
+            isDeleted: false,
+            deletedAt: null,
+            deletionReason: null,
+            activationCodeHash,
+            activationCodeEncrypted,
+            activationExpiresAt,
+          },
+        });
+        if (updated.count !== 1) return false;
+
+        await transaction.deletedUserNumber.deleteMany({ where: { phone } });
+        await transaction.deviceSession.deleteMany({
+          where: { userId: existing.id },
+        });
+        return true;
+      });
+
+      if (!restored) {
+        return NextResponse.json(
+          { error: "The deleted account changed; reload and try again" },
+          { status: 409 },
+        );
+      }
+    } else if (overrideDeleted && deletedNumber) {
+      const created = await prisma.$transaction(async (transaction) => {
+        const removed = await transaction.deletedUserNumber.deleteMany({
+          where: { phone },
+        });
+        if (removed.count !== 1) return false;
+
+        await transaction.user.create({
+          data: {
+            phone,
+            dealership,
+            activationCodeHash,
+            activationCodeEncrypted,
+            activationExpiresAt,
+          },
+        });
+        return true;
+      });
+
+      if (!created) {
+        return NextResponse.json(
+          { error: "The deleted number changed; reload and try again" },
+          { status: 409 },
+        );
+      }
+    } else if (existing) {
       const updated = await prisma.user.updateMany({
         where: {
           id: existing.id,
           isActivated: false,
+          isDeleted: false,
           passwordHash: null,
           role: "STAFF",
         },
-        data: { dealership, activationCodeHash, activationExpiresAt },
+        data: {
+          dealership,
+          activationCodeHash,
+          activationCodeEncrypted,
+          activationExpiresAt,
+        },
       });
 
       if (updated.count !== 1) {
@@ -161,6 +351,7 @@ export async function POST(request: Request) {
           phone,
           dealership,
           activationCodeHash,
+          activationCodeEncrypted,
           activationExpiresAt,
         },
       });
@@ -181,6 +372,55 @@ export async function POST(request: Request) {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
+      const existingUser = await prisma.user.findUnique({
+        where: { phone },
+        select: {
+          phone: true,
+          name: true,
+          username: true,
+          dealership: true,
+          role: true,
+          isActivated: true,
+          isDeleted: true,
+          deletionReason: true,
+          deletedAt: true,
+        },
+      });
+      if (existingUser) {
+        return NextResponse.json(
+          existingUser.isDeleted
+            ? {
+                error: "This number was deleted",
+                deletedUser: {
+                  phone: existingUser.phone,
+                  name: existingUser.name,
+                  username: existingUser.username,
+                  dealership: existingUser.dealership,
+                  reason: existingUser.deletionReason,
+                  deletedAt: existingUser.deletedAt,
+                },
+              }
+            : {
+                error: "This number is already registered",
+                existingUser,
+              },
+          { status: 409 },
+        );
+      }
+
+      const deletedNumber = await prisma.deletedUserNumber.findUnique({
+        where: { phone },
+      });
+      if (deletedNumber) {
+        return NextResponse.json(
+          {
+            error: "This number was permanently deleted",
+            deletedNumber,
+          },
+          { status: 409 },
+        );
+      }
+
       return NextResponse.json(
         { error: "This phone number is already registered" },
         { status: 409 },

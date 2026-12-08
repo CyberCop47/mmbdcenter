@@ -48,7 +48,7 @@ export async function POST(request: Request) {
 
   const user = await prisma.user.findUnique({ where: { phone } });
 
-  if (!user?.isActivated || !user.passwordHash) {
+  if (!user?.isActivated || user.isDeleted || !user.passwordHash) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
   }
 

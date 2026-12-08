@@ -491,7 +491,7 @@ export default function VehicleSearchPanel() {
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="shrink-0 border-b border-zinc-800 p-5 sm:p-6">
-          <div className="mb-5 flex items-start gap-3">
+          <div className="mb-5 flex items-center gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent ring-1 ring-accent/15">
               <Search aria-hidden="true" className="size-5" />
             </span>
@@ -499,9 +499,6 @@ export default function VehicleSearchPanel() {
               <h1 className="text-lg font-semibold tracking-tight text-zinc-100">
                 Find a vehicle
               </h1>
-              <p className="mt-1 text-sm text-zinc-500">
-                Search and refine the inventory
-              </p>
             </div>
           </div>
 
@@ -532,9 +529,6 @@ export default function VehicleSearchPanel() {
             <h2 className="text-sm font-semibold tracking-wide text-zinc-200">
               Advanced options
             </h2>
-            <span className="ml-auto text-xs text-zinc-600">
-              Refine your search
-            </span>
           </div>
 
           <FilterSection
@@ -547,7 +541,7 @@ export default function VehicleSearchPanel() {
           >
             <RangeControls
               label="Price"
-              unit="৳"
+              unit="BDT"
               step={PRICE_STEP}
               max={PRICE_MAX}
               values={price}

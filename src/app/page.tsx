@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import Footer from "@/components/universal/footer";
 import Header from "@/components/universal/header";
-import VehicleSearchPanel from "@/components/universal/vehicle-search-panel";
+import VehicleSearchPanel from "@/components/homepage/vehicle-search-panel";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
 import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/lib/session-config";

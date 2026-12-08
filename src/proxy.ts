@@ -19,9 +19,16 @@ export function proxy(request: NextRequest) {
     "/api/auth/activate",
     "/api/auth/logout",
     "/api/admin/whitelist",
+    "/api/admin/users",
+    "/api/admin/users/",
+    "/api/user/settings",
   ]);
 
-  if (publicPaths.has(pathname)) {
+  if (
+    publicPaths.has(pathname) ||
+    pathname === "/api/admin/users" ||
+    pathname.startsWith("/api/admin/users/")
+  ) {
     return NextResponse.next();
   }
 

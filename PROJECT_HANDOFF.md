@@ -25,8 +25,10 @@ npm run build
 Set `DATABASE_URL` to the PostgreSQL connection string before starting the app
 or running Prisma commands. `prisma7.config.ts` loads `.env` using
 `dotenv/config`; Prisma 7 reads its datasource URL from this config. Login
-sessions are opaque random tokens stored as hashes in the database; no
-`AUTH_SECRET` is required.
+sessions are opaque random tokens stored as hashes in the database. Set
+`ACTIVATION_CODE_ENCRYPTION_KEY` to a base64-encoded random 32-byte key so
+authorized administrators can reveal issued activation codes until they expire.
+Keep this key stable and secret; losing it means pending codes must be reissued.
 
 Do not commit `.env` or paste secret values into handoff notes. After changing
 `prisma/schema.prisma`, validate and generate the client, then create and review
@@ -55,8 +57,19 @@ changes. There is no test script/test suite configured yet.
 - `src/app/api/auth/login/route.ts`, `activate/route.ts`: auth API handlers.
 - `src/app/api/auth/logout/route.ts`: revokes the current device session.
 - `src/app/api/admin/whitelist/route.ts`: admin-only authorized-account listing
-  and phone/dealership provisioning with one-time activation-code issuance.
-- `src/app/logout-button.tsx`: current placeholder UI's sign-out control.
+  and phone/dealership provisioning with one-time activation-code issuance and
+  optional code reveal for authorized admins.
+- `src/app/api/admin/users/[id]/route.ts`: admin-only member profile and role
+  updates, soft deletion/restoration, permanent deletion with a phone-number
+  tombstone, and session revocation.
+- `src/app/dashboard/`: protected dashboard overview, shared navigation, car
+  management scaffold, and admin user management page.
+- `src/app/settings/page.tsx`, `src/components/settings/user-settings-form.tsx`:
+  signed-in account settings for changing the user's name and password.
+- `src/app/api/user/settings/route.ts`: authenticated settings updates; password
+  changes require the current password and store a bcrypt hash.
+- `src/components/universal/header.tsx`: shared navigation, account menu, and
+  sign-out control.
 - `src/app/page.tsx`: current placeholder authenticated home page.
 - `src/proxy.ts`: Next.js 16 Proxy for optimistic route gating. It is not the
   authorization boundary; server components and future API handlers must
@@ -70,9 +83,9 @@ changes. There is no test script/test suite configured yet.
   `prisma/migrations/`.
 - `src/app/globals.css` and the page-level Tailwind classes: current test UI.
 
-`src/app/admin`, `dashboard`, and `filter` currently only contain pass-through
-layouts; there is no admin dashboard or password-reset API. The whitelist API
-exists, but the admin account itself must be bootstrapped through a trusted
+`src/app/admin` and `filter` currently only contain pass-through layouts; there
+is no automated password-reset API. The whitelist API exists, but the admin
+account itself must be bootstrapped through a trusted
 database-admin process; there is no public admin-registration path.
 
 ## Required account lifecycle
@@ -82,22 +95,40 @@ Activation is **not public self-registration**:
 1. A person meets an administrator in person and is verified.
 2. An authenticated `ADMIN` uses `GET /api/admin/whitelist` to review accounts
    or `POST /api/admin/whitelist` with `{ phone, dealership }` to provision a
-   pending `STAFF` account. The API returns a random activation code once and
-   stores only its SHA-256 hash. The code expires after 24 hours; reissuing a
-   code invalidates the previous one. Give the plaintext code directly to the
-   verified person in person.
+   pending `STAFF` account. The API returns a random activation code and stores
+   its SHA-256 hash plus authenticated ciphertext. The code expires after 24
+   hours; reissuing a code invalidates the previous one. Admins can reveal valid
+   codes through the protected dashboard while they remain valid. Give codes
+   directly to verified people in person.
 3. The person visits `/activate`, enters the phone, activation code, name, and
    password. Activation accepts `{ phone, activationCode, name, password }`,
    verifies the stored code hash and expiry, then atomically consumes the code
    while saving the name and bcrypt-hashed password. Passwords must be at least
    8 characters and no more than 72 UTF-8 bytes.
 4. Login is phone + password at `POST /api/auth/login`. It only succeeds for
-   activated accounts. A 256-bit random opaque session token is stored as a
-   hash in `DeviceSession`; only its matching browser-device cookie can use it.
-   Logging in again from the same browser profile rotates and invalidates its
-   prior token. Other browser profiles can have their own sessions.
+   activated and enabled accounts. A 256-bit random opaque session token is
+   stored as a hash in `DeviceSession`; only its matching browser-device cookie
+   can use it. Logging in again from the same browser profile rotates and
+   invalidates its prior token. Other browser profiles can have their own
+   sessions.
 5. Password resets are manual: the user must contact an administrator in
    person. There is no automated reset flow or public user creation flow.
+6. Signed-in users can change their name or update their password at
+   `/settings`. Password changes require the current password; new passwords
+   must be at least 8 characters and no more than 72 UTF-8 bytes.
+7. `/dashboard` shows vehicle listing and sold totals when an inventory model
+   is available. `/dashboard/cars` is a UI scaffold until vehicle fields and
+   the sale workflow are specified. Administrators also get
+   `/dashboard/users`, where they can provision members, search by username or
+   phone, filter by showroom, edit account fields, reveal unexpired activation
+   codes in a popup, and delete or restore accounts. Deletion requires a reason,
+   preserves the account record, and revokes all sessions. Permanent deletion
+   is limited to already-deleted accounts and retains only a unique phone
+   tombstone, deletion reason, and deletion date to prevent re-registration.
+   Attempting to add either kind of deleted number asks for explicit admin
+   confirmation. “Add anyway” creates a fresh pending account: it clears the
+   old profile name, username, and password for a soft-deleted record, or
+   removes the tombstone before creating a new record.
 
 Each database-backed device session expires absolutely after 30 days and is
 revoked by logout or by a new login in the same browser profile. The separate
@@ -135,13 +166,17 @@ this bootstrap procedure for routine staff accounts.
 
 ## Important implementation notes / follow-up
 
-- Public auth pages and login, activation, logout, and admin whitelist API
+- Public auth pages and login, activation, logout, admin whitelist, and user
+  settings API
   paths must bypass `src/proxy.ts`. Otherwise unauthenticated API requests are
   redirected to `/login` before their Route Handlers can run.
 - The database-backed session must be checked together with the device cookie.
   Any future protected route or API must verify the database session and
   perform role/ownership authorization at its data boundary. Proxy presence
   checks alone are not authorization.
+- `getCurrentUser()` calls Next.js `connection()` before accessing cookies,
+  session data, and the database so routes that use it defer unstable session
+  time checks to request time under Cache Components.
 - The initial migration created `role` as `TEXT DEFAULT 'staff'`, while the
   Prisma schema uses the `Role` enum (`ADMIN`, `STAFF`). The follow-up
   `convert_role_text_to_enum` migration maps existing lowercase `admin`/`staff`

@@ -80,6 +80,7 @@ export async function POST(request: Request) {
       !user ||
       !user.dealership.trim() ||
       user.isActivated ||
+      user.isDeleted ||
       user.passwordHash ||
       !user.activationExpiresAt ||
       user.activationExpiresAt <= now ||
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
       where: {
         phone,
         isActivated: false,
+        isDeleted: false,
         passwordHash: null,
         activationCodeHash: submittedCodeHash,
         activationExpiresAt: { gt: new Date() },
@@ -105,6 +107,7 @@ export async function POST(request: Request) {
         passwordHash,
         isActivated: true,
         activationCodeHash: null,
+        activationCodeEncrypted: null,
         activationExpiresAt: null,
       },
     });

@@ -27,11 +27,15 @@ export async function getSessionIdentity(
       userId: true,
       tokenHash: true,
       expiresAt: true,
-      user: { select: { isActivated: true, role: true } },
+      user: { select: { isActivated: true, isDeleted: true, role: true } },
     },
   });
 
-  if (!session?.user.isActivated || session.expiresAt <= new Date()) {
+  if (
+    !session?.user.isActivated ||
+    session.user.isDeleted ||
+    session.expiresAt <= new Date()
+  ) {
     return null;
   }
 

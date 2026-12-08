@@ -18,19 +18,30 @@ enum Role {
 }
 
 model User {
-  id                  Int             @id @default(autoincrement())
-  phone               String          @unique
-  passwordHash        String?
-  name                String?
-  username            String?         @unique
-  dealership          String
-  activationCodeHash  String?         @unique
-  activationExpiresAt DateTime?
-  role                Role            @default(STAFF)
-  isActivated         Boolean         @default(false)
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
-  deviceSessions      DeviceSession[]
+  id                      Int             @id @default(autoincrement())
+  phone                   String          @unique
+  passwordHash            String?
+  name                    String?
+  username                String?         @unique
+  dealership              String
+  activationCodeHash      String?         @unique
+  activationCodeEncrypted String?
+  activationExpiresAt     DateTime?
+  role                    Role            @default(STAFF)
+  isActivated             Boolean         @default(false)
+  isDeleted               Boolean         @default(false)
+  deletedAt               DateTime?
+  deletionReason          String?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  deviceSessions          DeviceSession[]
+}
+
+model DeletedUserNumber {
+  id        Int      @id @default(autoincrement())
+  phone     String   @unique
+  reason    String
+  deletedAt DateTime @default(now())
 }
 
 model DeviceSession {
