@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { normalizePhoneNumber } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
 import { createOpaqueToken, hashToken, isOpaqueToken } from "@/lib/session";
 import {
@@ -33,7 +34,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+  const phone =
+    typeof body.phone === "string" ? normalizePhoneNumber(body.phone) : "";
   const password = typeof body.password === "string" ? body.password : "";
 
   if (!phone || !password) {

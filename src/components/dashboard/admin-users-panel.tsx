@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { normalizePhoneNumber } from "@/lib/phone";
 
 type UserRole = "ADMIN" | "STAFF";
 
@@ -408,7 +409,7 @@ export default function AdminUsersPanel() {
     setSavingUserId(userId);
     const update = {
       name: String(formData.get("name") ?? ""),
-      phone: String(formData.get("phone") ?? ""),
+      phone: normalizePhoneNumber(String(formData.get("phone") ?? "")),
       dealership: String(formData.get("dealership") ?? ""),
       role: String(formData.get("role") ?? ""),
     };
@@ -594,7 +595,9 @@ export default function AdminUsersPanel() {
               autoComplete="tel"
               className={inputClassName}
               maxLength={32}
-              onChange={(event) => setPhone(event.target.value)}
+              onChange={(event) =>
+                setPhone(normalizePhoneNumber(event.target.value))
+              }
               placeholder="01700000000"
               required
               type="tel"
@@ -746,6 +749,11 @@ export default function AdminUsersPanel() {
                             defaultValue={user.phone}
                             maxLength={32}
                             name="phone"
+                            onChange={(event) => {
+                              event.currentTarget.value = normalizePhoneNumber(
+                                event.currentTarget.value,
+                              );
+                            }}
                             required
                           />
                         </label>

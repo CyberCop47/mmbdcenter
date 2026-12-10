@@ -9,6 +9,7 @@ import {
   Settings,
   UserRound,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -71,18 +72,21 @@ export default function Header({ userName }: HeaderProps) {
   }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-30 flex w-full items-center justify-between border-b border-zinc-300 bg-zinc-200/95 px-4 py-3 backdrop-blur sm:px-6">
+    <header className="sticky top-0 z-30 flex w-full items-center justify-between border-b border-zinc-300 bg-zinc-200 px-4 py-3 backdrop-blur sm:px-6">
       <Link
         href="/"
         aria-label="Nitrous Auto dashboard"
         className="group flex min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-lg font-black tracking-tight text-zinc-950 transition group-hover:bg-accent/90">
-          N
-        </span>
-        <span className="hidden text-base font-semibold tracking-wide text-zinc-100 sm:block">
-          Nitrous Auto
-        </span>
+        <Image
+          src="/logo.svg"
+          alt=""
+          aria-hidden="true"
+          width={112}
+          height={40}
+          className="h-10 w-28 shrink-0 object-cover"
+          priority
+        />
       </Link>
 
       <nav aria-label="User tools" className="flex items-center gap-1 sm:gap-2">

@@ -4,6 +4,7 @@ import { ArrowRight, Lock, Phone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { normalizePhoneNumber } from "@/lib/phone";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export default function LoginPage() {
     const res = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone, password }),
+      body: JSON.stringify({ phone: normalizePhoneNumber(phone), password }),
     });
 
     const data = await res.json();
@@ -40,7 +41,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent/10">
-            <span className="text-lg font-bold tracking-tight text-accent">
+            <span className="text-lg font-bold tracking-tight text-zinc-950">
               N
             </span>
           </div>
@@ -61,16 +62,16 @@ export default function LoginPage() {
               Phone number
             </label>
             <div className="relative">
-              <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-accent/60" />
+              <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-600" />
               <input
                 id="phone"
                 required
                 type="tel"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(normalizePhoneNumber(e.target.value))}
                 placeholder="01700000000"
                 autoComplete="tel"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2.5 pl-10 pr-3 text-sm text-zinc-50 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-200 py-2.5 pl-10 pr-3 text-sm text-zinc-950 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
               />
             </div>
           </div>
@@ -83,7 +84,7 @@ export default function LoginPage() {
               Password
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-accent/60" />
+              <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-600" />
               <input
                 id="password"
                 required
@@ -92,7 +93,7 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 autoComplete="current-password"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2.5 pl-10 pr-3 text-sm text-zinc-50 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-200 py-2.5 pl-10 pr-3 text-sm text-zinc-950 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
               />
             </div>
           </div>

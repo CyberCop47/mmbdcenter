@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
+import { normalizePhoneNumber } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
 import { getSessionIdentity } from "@/lib/session";
 import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/lib/session-config";
@@ -66,7 +67,8 @@ export async function PATCH(request: Request, context: RouteContext) {
   const hasRole = Object.hasOwn(body, "role");
   const hasDeleted = Object.hasOwn(body, "isDeleted");
   const name = typeof body.name === "string" ? body.name.trim() : "";
-  const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+  const phone =
+    typeof body.phone === "string" ? normalizePhoneNumber(body.phone) : "";
   const dealership =
     typeof body.dealership === "string" ? body.dealership.trim() : "";
   const deletionReason =

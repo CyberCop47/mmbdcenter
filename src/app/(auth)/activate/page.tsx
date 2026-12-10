@@ -4,6 +4,7 @@ import { ArrowRight, Check, Lock, Phone, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { normalizePhoneNumber } from "@/lib/phone";
 
 export default function ActivatePage() {
   const router = useRouter();
@@ -27,7 +28,7 @@ export default function ActivatePage() {
       "",
       `${window.location.pathname}${window.location.search}`,
     );
-    setPhone(linkedPhone);
+    setPhone(normalizePhoneNumber(linkedPhone));
     setActivationCode(linkedCode);
   }, []);
 
@@ -45,7 +46,12 @@ export default function ActivatePage() {
       const res = await fetch("/api/auth/activate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ activationCode, name, phone, password }),
+        body: JSON.stringify({
+          activationCode,
+          name,
+          phone: normalizePhoneNumber(phone),
+          password,
+        }),
       });
 
       const data = await res.json();
@@ -71,7 +77,7 @@ export default function ActivatePage() {
       <main className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 text-zinc-50">
         <div className="w-full max-w-sm text-center">
           <div className="mx-auto mb-5 flex size-14 items-center justify-center rounded-full bg-emerald-500/10 ring-1 ring-emerald-500/20">
-            <Check className="size-7 text-emerald-400" strokeWidth={2.5} />
+            <Check className="size-7 text-zinc-900" strokeWidth={2.5} />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">
             Account activated
@@ -104,7 +110,7 @@ export default function ActivatePage() {
               Your name
             </label>
             <div className="relative">
-              <User className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-accent/60" />
+              <User className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-600" />
               <input
                 id="name"
                 required
@@ -113,7 +119,7 @@ export default function ActivatePage() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Enter your name"
                 autoComplete="name"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2.5 pl-10 pr-3 text-sm text-zinc-50 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-200 py-2.5 pl-10 pr-3 text-sm text-zinc-950 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
               />
             </div>
           </div>
@@ -133,7 +139,7 @@ export default function ActivatePage() {
               onChange={(e) => setActivationCode(e.target.value)}
               placeholder="Code provided by your administrator"
               autoComplete="one-time-code"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-sm text-zinc-50 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
+              className="w-full rounded-lg border border-zinc-800 bg-zinc-200 px-3 py-2.5 text-sm text-zinc-950 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
             />
           </div>
 
@@ -145,17 +151,17 @@ export default function ActivatePage() {
               Phone number
             </label>
             <div className="relative">
-              <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-accent/60" />
+              <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-600" />
               <input
                 id="phone"
                 required
                 type="tel"
                 maxLength={32}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(normalizePhoneNumber(e.target.value))}
                 placeholder="01700000000"
                 autoComplete="tel"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2.5 pl-10 pr-3 text-sm text-zinc-50 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-200 py-2.5 pl-10 pr-3 text-sm text-zinc-950 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
               />
             </div>
           </div>
@@ -168,7 +174,7 @@ export default function ActivatePage() {
               Set password
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-accent/60" />
+              <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-600" />
               <input
                 id="password"
                 required
@@ -179,7 +185,7 @@ export default function ActivatePage() {
                 minLength={8}
                 maxLength={72}
                 autoComplete="new-password"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2.5 pl-10 pr-3 text-sm text-zinc-50 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-200 py-2.5 pl-10 pr-3 text-sm text-zinc-950 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
               />
             </div>
           </div>
@@ -192,7 +198,7 @@ export default function ActivatePage() {
               Confirm password
             </label>
             <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-accent/60" />
+              <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-600" />
               <input
                 id="confirm"
                 required
@@ -203,7 +209,7 @@ export default function ActivatePage() {
                 minLength={8}
                 maxLength={72}
                 autoComplete="new-password"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2.5 pl-10 pr-3 text-sm text-zinc-50 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-200 py-2.5 pl-10 pr-3 text-sm text-zinc-950 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
               />
             </div>
           </div>

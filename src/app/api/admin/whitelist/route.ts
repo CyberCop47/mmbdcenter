@@ -5,6 +5,7 @@ import {
   decryptActivationCode,
   encryptActivationCode,
 } from "@/lib/activation-codes";
+import { normalizePhoneNumber } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
 import {
   createOpaqueToken,
@@ -136,7 +137,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+  const phone =
+    typeof body.phone === "string" ? normalizePhoneNumber(body.phone) : "";
   const dealership =
     typeof body.dealership === "string" ? body.dealership.trim() : "";
   const reissue = body.reissue === true;

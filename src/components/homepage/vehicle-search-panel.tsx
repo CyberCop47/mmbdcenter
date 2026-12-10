@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type SortField = "price" | "mileage";
 type SortDirection = "asc" | "desc";
@@ -393,6 +393,28 @@ export default function VehicleSearchPanel() {
     direction: SortDirection;
   } | null>(null);
   const [applied, setApplied] = useState(false);
+  const appliedResetTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (appliedResetTimer.current !== null) {
+        window.clearTimeout(appliedResetTimer.current);
+      }
+    };
+  }, []);
+
+  function handleApplyFilters(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (appliedResetTimer.current !== null) {
+      window.clearTimeout(appliedResetTimer.current);
+    }
+
+    setApplied(true);
+    appliedResetTimer.current = window.setTimeout(() => {
+      setApplied(false);
+      appliedResetTimer.current = null;
+    }, 3000);
+  }
 
   function setRange(
     update: (values: RangeValues) => void,
@@ -427,15 +449,12 @@ export default function VehicleSearchPanel() {
   return (
     <section className="flex h-[min(75vh,48rem)] min-h-[min(32rem,75vh)] w-full flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/80 shadow-lg shadow-black/10 p-6 ">
       <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          setApplied(true);
-        }}
+        onSubmit={handleApplyFilters}
         className="flex min-h-0 flex-1 flex-col gap-6"
       >
         <div className="shrink-0 flex flex-col gap-6">
           <div className="flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent ring-1 ring-accent/15">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/15">
               <Search aria-hidden="true" className="size-5" />
             </span>
             <div>
@@ -458,96 +477,97 @@ export default function VehicleSearchPanel() {
                 setApplied(false);
               }}
               placeholder="Make, model, or keyword"
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 py-3 pl-10 pr-3 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
+              className="w-full rounded-2xl border border-zinc-700 bg-zinc-950 py-3 pl-10 pr-3 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
             />
           </label>
         </div>
-
-        <section className="flex min-h-0 flex-1 flex-col justify-between gap-4 rounded-xl border border-zinc-800 p-4">
-          <div className="flex shrink-0 items-center gap-2">
-            <SlidersHorizontal
-              aria-hidden="true"
-              className="size-4 text-accent"
-            />
-            <h2 className="text-sm font-semibold tracking-wide text-zinc-200">
-              Advanced options
-            </h2>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <FilterSection
-              title="Price"
-              summary={priceSummary}
-              open={openFilter === "price"}
-              onToggle={() =>
-                setOpenFilter((current) =>
-                  current === "price" ? null : "price",
-                )
-              }
-            >
-              <RangeControls
-                label="Price"
-                unit="BDT"
-                step={PRICE_STEP}
-                max={PRICE_MAX}
-                values={price}
-                onChange={(values) => setRange(setPrice, values)}
-                sortDirection={sort?.field === "price" ? sort.direction : null}
-                onSortChange={(direction) => setSortBy("price", direction)}
-              />
-            </FilterSection>
-
-            <FilterSection
-              title="Mileage"
-              summary={mileageSummary}
-              open={openFilter === "mileage"}
-              onToggle={() =>
-                setOpenFilter((current) =>
-                  current === "mileage" ? null : "mileage",
-                )
-              }
-            >
-              <RangeControls
-                label="Mileage"
-                unit="km"
-                step={MILEAGE_STEP}
-                max={MILEAGE_MAX}
-                values={mileage}
-                onChange={(values) => setRange(setMileage, values)}
-                sortDirection={
-                  sort?.field === "mileage" ? sort.direction : null
+        <div className="flex shrink-0 items-center gap-2">
+          <SlidersHorizontal
+            aria-hidden="true"
+            className="size-4 text-accent"
+          />
+          <h2 className="text-sm font-semibold tracking-wide text-zinc-200">
+            Advanced options
+          </h2>
+        </div>
+        <div className="border border-black rounded-xl">
+          <section className="flex min-h-0 flex-1 flex-col justify-between gap-4 rounded-t-2xl  px-4 py-1">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <FilterSection
+                title="Price"
+                summary={priceSummary}
+                open={openFilter === "price"}
+                onToggle={() =>
+                  setOpenFilter((current) =>
+                    current === "price" ? null : "price",
+                  )
                 }
-                onSortChange={(direction) => setSortBy("mileage", direction)}
-              />
-            </FilterSection>
+              >
+                <RangeControls
+                  label="Price"
+                  unit="BDT"
+                  step={PRICE_STEP}
+                  max={PRICE_MAX}
+                  values={price}
+                  onChange={(values) => setRange(setPrice, values)}
+                  sortDirection={
+                    sort?.field === "price" ? sort.direction : null
+                  }
+                  onSortChange={(direction) => setSortBy("price", direction)}
+                />
+              </FilterSection>
 
-            <FilterSection
-              title="Hybrid"
-              summary={hybridSummary}
-              open={openFilter === "hybrid"}
-              onToggle={() =>
-                setOpenFilter((current) =>
-                  current === "hybrid" ? null : "hybrid",
-                )
-              }
-            >
-              <HybridOptions
-                selected={hybrid}
-                onChange={(option) => {
-                  setHybrid((current) => {
-                    const next = { ...current, [option]: !current[option] };
-                    return next.hybrid || next.nonHybrid ? next : current;
-                  });
-                  setApplied(false);
-                }}
-              />
-            </FilterSection>
-          </div>
+              <FilterSection
+                title="Mileage"
+                summary={mileageSummary}
+                open={openFilter === "mileage"}
+                onToggle={() =>
+                  setOpenFilter((current) =>
+                    current === "mileage" ? null : "mileage",
+                  )
+                }
+              >
+                <RangeControls
+                  label="Mileage"
+                  unit="km"
+                  step={MILEAGE_STEP}
+                  max={MILEAGE_MAX}
+                  values={mileage}
+                  onChange={(values) => setRange(setMileage, values)}
+                  sortDirection={
+                    sort?.field === "mileage" ? sort.direction : null
+                  }
+                  onSortChange={(direction) => setSortBy("mileage", direction)}
+                />
+              </FilterSection>
 
+              <FilterSection
+                title="Hybrid"
+                summary={hybridSummary}
+                open={openFilter === "hybrid"}
+                onToggle={() =>
+                  setOpenFilter((current) =>
+                    current === "hybrid" ? null : "hybrid",
+                  )
+                }
+              >
+                <HybridOptions
+                  selected={hybrid}
+                  onChange={(option) => {
+                    setHybrid((current) => {
+                      const next = { ...current, [option]: !current[option] };
+                      return next.hybrid || next.nonHybrid ? next : current;
+                    });
+                    setApplied(false);
+                  }}
+                />
+              </FilterSection>
+            </div>
+          </section>
           <div className="mt-auto shrink-0">
             <button
               type="submit"
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-zinc-950 shadow-lg shadow-accent/10 transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 active:scale-[0.99]"
+              className="flex w-full items-center justify-center gap-2 rounded-b-xl bg-accent px-4 py-3 text-sm font-semibold text-zinc-950 shadow-lg shadow-accent/10 transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 active:scale-[0.99] "
             >
               {applied ? (
                 <>
@@ -558,11 +578,8 @@ export default function VehicleSearchPanel() {
                 "Apply filters"
               )}
             </button>
-            <p aria-live="polite" className="text-center text-xs text-zinc-500">
-              {applied ? "Your search filters are up to date." : ""}
-            </p>
           </div>
-        </section>
+        </div>
       </form>
     </section>
   );

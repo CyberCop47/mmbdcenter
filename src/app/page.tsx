@@ -1,25 +1,53 @@
+import { LoaderCircle } from "lucide-react";
 import { cookies } from "next/headers";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import VehicleSearchPanel from "@/components/homepage/vehicle-search-panel";
 import Footer from "@/components/universal/footer";
 import Header from "@/components/universal/header";
-import VehicleSearchPanel from "@/components/homepage/vehicle-search-panel";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
 import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/lib/session-config";
 
 export default function HomePage() {
   return (
-    <Suspense
-      fallback={
-        <main className="min-h-screen bg-zinc-950 px-6 py-10 text-zinc-50">
-          <p className="text-sm text-zinc-500">Loading your account…</p>
-        </main>
-      }
-    >
+    <Suspense fallback={<HomeLoadingScreen />}>
       <AuthenticatedHome />
     </Suspense>
+  );
+}
+
+function HomeLoadingScreen() {
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-zinc-400 px-5">
+      <output
+        aria-live="polite"
+        className="flex w-full max-w-sm flex-col items-center rounded-2xl border border-black bg-zinc-300 px-8 py-10 text-center shadow-xl"
+      >
+        <Image
+          alt=""
+          aria-hidden="true"
+          className="h-10 w-28 object-cover"
+          height={40}
+          priority
+          src="/logo.svg"
+          width={112}
+        />
+        <LoaderCircle
+          aria-hidden="true"
+          className="mt-8 size-8 animate-spin text-accent motion-reduce:animate-none"
+          strokeWidth={2}
+        />
+        <p className="mt-4 text-base font-semibold text-zinc-950">
+          Loading your inventory
+        </p>
+        <p className="mt-2 text-sm text-zinc-700">
+          Getting your account and vehicles ready…
+        </p>
+      </output>
+    </main>
   );
 }
 
