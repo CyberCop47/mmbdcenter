@@ -119,13 +119,13 @@ export default function Header({ userName }: HeaderProps) {
             onClick={() => setMenuOpen((open) => !open)}
             className="flex max-w-[min(48vw,16rem)] items-center gap-2 rounded-xl border border-transparent py-1.5 pl-1.5 pr-2 text-sm text-zinc-200 transition hover:border-accent/30 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:gap-3 sm:pl-2 sm:pr-3"
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-300 text-black">
               <UserRound aria-hidden="true" className="size-[18px]" />
             </span>
             <span className="truncate font-medium">{userName}</span>
             <ChevronDown
               aria-hidden="true"
-              className={`size-4 shrink-0 text-accent/70 transition-transform duration-200 ${
+              className={`size-4 shrink-0 text-black transition-transform duration-200 ${
                 menuOpen ? "rotate-180" : ""
               }`}
             />
@@ -146,7 +146,7 @@ export default function Header({ userName }: HeaderProps) {
             >
               <LayoutDashboard
                 aria-hidden="true"
-                className="size-4 text-accent/80"
+                className="size-4 text-black"
               />
               Dashboard
             </Link>
@@ -155,7 +155,7 @@ export default function Header({ userName }: HeaderProps) {
               onClick={() => setMenuOpen(false)}
               className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-zinc-200 transition hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <Settings aria-hidden="true" className="size-4 text-accent/80" />
+              <Settings aria-hidden="true" className="size-4 text-black" />
               Settings
             </Link>
             <div className="my-1.5 border-t border-zinc-800" />

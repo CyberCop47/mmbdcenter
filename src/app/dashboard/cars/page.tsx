@@ -1,5 +1,6 @@
 import { CarFront, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { Suspense } from "react";
+import LoadingScreen from "@/components/universal/loading-screen";
 import { getCurrentUser } from "@/lib/current-user";
 
 export default function ManageCarsPage() {
@@ -42,9 +43,10 @@ export default function ManageCarsPage() {
           </label>
           <Suspense
             fallback={
-              <div
-                aria-hidden="true"
-                className="h-10 w-36 animate-pulse rounded-xl border border-zinc-800 bg-zinc-950"
+              <LoadingScreen
+                compact
+                title="Loading owner filter"
+                message="Checking permissions…"
               />
             }
           >

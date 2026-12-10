@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import UserSettingsForm from "@/components/settings/user-settings-form";
 import Footer from "@/components/universal/footer";
 import Header from "@/components/universal/header";
+import LoadingScreen from "@/components/universal/loading-screen";
 import { prisma } from "@/lib/prisma";
 import { getSessionIdentity } from "@/lib/session";
 import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from "@/lib/session-config";
@@ -13,9 +14,10 @@ export default function SettingsPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-dvh bg-zinc-950 px-6 py-10 text-zinc-50">
-          <p className="text-sm text-zinc-500">Loading your settings…</p>
-        </main>
+        <LoadingScreen
+          title="Loading your settings"
+          message="Checking your account…"
+        />
       }
     >
       <AuthenticatedSettings />

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import DashboardNavigation from "@/components/dashboard/dashboard-navigation";
 import Footer from "@/components/universal/footer";
 import Header from "@/components/universal/header";
+import LoadingScreen from "@/components/universal/loading-screen";
 import { getCurrentUser } from "@/lib/current-user";
 
 export default function DashboardLayout({
@@ -13,9 +14,10 @@ export default function DashboardLayout({
   return (
     <Suspense
       fallback={
-        <main className="min-h-dvh bg-zinc-950 px-6 py-10 text-zinc-50">
-          <p className="text-sm text-zinc-500">Loading your dashboard…</p>
-        </main>
+        <LoadingScreen
+          title="Loading your dashboard"
+          message="Checking your account and permissions…"
+        />
       }
     >
       <AuthenticatedDashboard>{children}</AuthenticatedDashboard>

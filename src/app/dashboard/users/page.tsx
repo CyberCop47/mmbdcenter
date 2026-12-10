@@ -1,13 +1,17 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import AdminUsersPanel from "@/components/dashboard/admin-users-panel";
+import LoadingScreen from "@/components/universal/loading-screen";
 import { getCurrentUser } from "@/lib/current-user";
 
 export default function ManageUsersPage() {
   return (
     <Suspense
       fallback={
-        <p className="text-sm text-zinc-500">Checking administrator access…</p>
+        <LoadingScreen
+          title="Loading user management"
+          message="Checking administrator access…"
+        />
       }
     >
       <AdminOnlyUsersPage />
