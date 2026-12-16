@@ -1,8 +1,15 @@
 "use client";
 
-import { Check, ChevronDown, Search, SlidersHorizontal } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 
 import { useEffect, useRef, useState } from "react";
+import type { VehicleFilters } from "@/lib/vehicle";
 
 type SortField = "price" | "mileage";
 type SortDirection = "asc" | "desc";
@@ -13,9 +20,9 @@ type RangeValues = {
 type RangeHandle = "from" | "to";
 
 const PRICE_STEP = 100_000;
-const PRICE_MAX = 50_000_000;
+const PRICE_MAX = 2_000_000_000;
 const MILEAGE_STEP = 1_000;
-const MILEAGE_MAX = 1_000_000;
+const MILEAGE_MAX = 2_000_000;
 
 function FilterSection({
   title,
@@ -58,9 +65,7 @@ function FilterSection({
             : "grid-rows-[0fr] opacity-0"
         }`}
       >
-        <div className={open ? "overflow-visible" : "overflow-hidden"}>
-          {children}
-        </div>
+        <div className="min-h-0 overflow-hidden">{children}</div>
       </div>
     </section>
   );
@@ -350,15 +355,16 @@ function HybridOptions({
   selected,
   onChange,
 }: {
-  selected: { hybrid: boolean; nonHybrid: boolean };
-  onChange: (option: "hybrid" | "nonHybrid") => void;
+  selected: { hybrid: boolean; nonHybrid: boolean; electric: boolean };
+  onChange: (option: "hybrid" | "nonHybrid" | "electric") => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-3 gap-2">
       {(
         [
           ["hybrid", "Hybrid"],
           ["nonHybrid", "Non-hybrid"],
+          ["electric", "Electric"],
         ] as const
       ).map(([option, label]) => (
         <button
@@ -379,7 +385,15 @@ function HybridOptions({
   );
 }
 
-export default function VehicleSearchPanel() {
+export default function VehicleSearchPanel({
+  onApplyFilters,
+  onCollapse,
+  vehicleCount,
+}: {
+  onApplyFilters: (filters: VehicleFilters) => void;
+  onCollapse: () => void;
+  vehicleCount: number;
+}) {
   const [query, setQuery] = useState("");
   const [openFilter, setOpenFilter] = useState<string | null>(null);
   const [price, setPrice] = useState<RangeValues>({ from: "", to: "" });
@@ -387,7 +401,11 @@ export default function VehicleSearchPanel() {
     from: "",
     to: "",
   });
-  const [hybrid, setHybrid] = useState({ hybrid: true, nonHybrid: true });
+  const [hybrid, setHybrid] = useState({
+    hybrid: true,
+    nonHybrid: true,
+    electric: true,
+  });
   const [sort, setSort] = useState<{
     field: SortField;
     direction: SortDirection;
@@ -410,6 +428,20 @@ export default function VehicleSearchPanel() {
     }
 
     setApplied(true);
+    const parseOptionalNumber = (value: string) => {
+      if (!value) return null;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    onApplyFilters({
+      query: query.trim(),
+      minPrice: parseOptionalNumber(price.from),
+      maxPrice: parseOptionalNumber(price.to),
+      minMileage: parseOptionalNumber(mileage.from),
+      maxMileage: parseOptionalNumber(mileage.to),
+      hybrid,
+      sort,
+    });
     appliedResetTimer.current = window.setTimeout(() => {
       setApplied(false);
       appliedResetTimer.current = null;
@@ -440,59 +472,70 @@ export default function VehicleSearchPanel() {
   const priceSummary = formatRange(price, "৳");
   const mileageSummary = formatRange(mileage, "", " km");
   const hybridSummary =
-    hybrid.hybrid && hybrid.nonHybrid
-      ? "Both"
-      : hybrid.hybrid
-        ? "Hybrid"
-        : "Non-hybrid";
+    hybrid.hybrid && hybrid.nonHybrid && hybrid.electric
+      ? "All"
+      : hybrid.hybrid && hybrid.nonHybrid
+        ? "Hybrid + non-hybrid"
+        : hybrid.hybrid
+          ? "Hybrid"
+          : hybrid.nonHybrid
+            ? hybrid.electric
+              ? "Non-hybrid + electric"
+              : "Non-hybrid"
+            : "Electric";
 
   return (
-    <section className="flex h-[min(75vh,48rem)] min-h-[min(32rem,75vh)] w-full flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/80 shadow-lg shadow-black/10 p-6 ">
-      <form
-        onSubmit={handleApplyFilters}
-        className="flex min-h-0 flex-1 flex-col gap-6"
-      >
-        <div className="shrink-0 flex flex-col gap-6">
-          <div className="flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/15">
-              <Search aria-hidden="true" className="size-5" />
-            </span>
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight text-zinc-100">
-                Find a vehicle
-              </h1>
+    <div className="relative w-full lg:h-full">
+      <section className="flex w-full flex-col rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 shadow-lg shadow-black/10 sm:p-6 lg:h-[min(75vh,48rem)] lg:min-h-[min(32rem,75vh)] lg:overflow-hidden">
+        <form
+          onSubmit={handleApplyFilters}
+          className="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
+        >
+          <div className="shrink-0 flex flex-col gap-6">
+            <div className="flex items-center gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/15">
+                <Search aria-hidden="true" className="size-5" />
+              </span>
+              <div>
+                <h1 className="text-lg font-semibold tracking-tight text-zinc-100">
+                  Find a vehicle
+                </h1>
+              </div>
             </div>
-          </div>
 
-          <label className="relative block">
-            <Search
+            <label className="relative block">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setApplied(false);
+                }}
+                placeholder="search"
+                className="w-full rounded-2xl border border-zinc-700 bg-zinc-950 py-3 pl-10 pr-3 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
+              />
+            </label>
+          </div>
+          <div className="flex shrink-0 items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-sm text-zinc-400">
+              {vehicleCount} {vehicleCount === 1 ? "vehicle" : "vehicles"}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <SlidersHorizontal
               aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500"
+              className="size-4 text-accent"
             />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setApplied(false);
-              }}
-              placeholder="Make, model, or keyword"
-              className="w-full rounded-2xl border border-zinc-700 bg-zinc-950 py-3 pl-10 pr-3 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
-            />
-          </label>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <SlidersHorizontal
-            aria-hidden="true"
-            className="size-4 text-accent"
-          />
-          <h2 className="text-sm font-semibold tracking-wide text-zinc-200">
-            Advanced options
-          </h2>
-        </div>
-        <div className="border border-black rounded-xl">
-          <section className="flex min-h-0 flex-1 flex-col justify-between gap-4 rounded-t-2xl  px-4 py-1">
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <h2 className="text-sm font-semibold tracking-wide text-zinc-200">
+              Advanced options
+            </h2>
+          </div>
+          <div className="flex flex-col rounded-xl border border-zinc-800 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
+            <div className="px-4 py-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
               <FilterSection
                 title="Price"
                 summary={priceSummary}
@@ -542,7 +585,7 @@ export default function VehicleSearchPanel() {
               </FilterSection>
 
               <FilterSection
-                title="Hybrid"
+                title="Mode"
                 summary={hybridSummary}
                 open={openFilter === "hybrid"}
                 onToggle={() =>
@@ -556,31 +599,41 @@ export default function VehicleSearchPanel() {
                   onChange={(option) => {
                     setHybrid((current) => {
                       const next = { ...current, [option]: !current[option] };
-                      return next.hybrid || next.nonHybrid ? next : current;
+                      return next.hybrid || next.nonHybrid || next.electric
+                        ? next
+                        : current;
                     });
                     setApplied(false);
                   }}
                 />
               </FilterSection>
             </div>
-          </section>
-          <div className="mt-auto shrink-0">
-            <button
-              type="submit"
-              className="flex w-full items-center justify-center gap-2 rounded-b-xl bg-accent px-4 py-3 text-sm font-semibold text-zinc-950 shadow-lg shadow-accent/10 transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 active:scale-[0.99] "
-            >
-              {applied ? (
-                <>
-                  <Check aria-hidden="true" className="size-4" />
-                  Filters applied
-                </>
-              ) : (
-                "Apply filters"
-              )}
-            </button>
+            <div className="shrink-0 p-3">
+              <button
+                type="submit"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-zinc-950 shadow-lg shadow-accent/10 transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 active:scale-[0.99]"
+              >
+                {applied ? (
+                  <>
+                    <Check aria-hidden="true" className="size-4" />
+                    Filters applied
+                  </>
+                ) : (
+                  "Apply filters"
+                )}
+              </button>
+            </div>
           </div>
-        </div>
-      </form>
-    </section>
+        </form>
+      </section>
+      <button
+        type="button"
+        aria-label="Collapse vehicle search filters"
+        onClick={onCollapse}
+        className="absolute right-0 top-[50%] z-30 hidden size-10 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-black bg-white text-black shadow-lg shadow-black/30 transition-colors duration-200 ease-linear focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:flex"
+      >
+        <ChevronLeft aria-hidden="true" className="size-5" />
+      </button>
+    </div>
   );
 }

@@ -26,9 +26,17 @@ export async function getCurrentUser() {
       role: true,
       isActivated: true,
       isDeleted: true,
+      membershipType: true,
+      membershipExpiresAt: true,
     },
   });
 
   if (!user?.isActivated || user.isDeleted) return null;
-  return user;
+  const membershipActive =
+    user.role === "ADMIN" ||
+    user.membershipType === "PERMANENT" ||
+    (user.membershipType === "MONTHLY" &&
+      user.membershipExpiresAt !== null &&
+      user.membershipExpiresAt > new Date());
+  return { ...user, membershipActive };
 }

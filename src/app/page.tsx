@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import VehicleSearchPanel from "@/components/homepage/vehicle-search-panel";
+import VehicleInventory from "@/components/homepage/vehicle-inventory";
 import Footer from "@/components/universal/footer";
 import Header from "@/components/universal/header";
 import LoadingScreen from "@/components/universal/loading-screen";
@@ -42,16 +42,57 @@ async function AuthenticatedHome() {
   });
 
   if (!user || !user.isActivated) redirect("/login");
+  const membershipActive =
+    user.role === "ADMIN" ||
+    user.membershipType === "PERMANENT" ||
+    (user.membershipType === "MONTHLY" &&
+      user.membershipExpiresAt !== null &&
+      user.membershipExpiresAt > new Date());
+  if (!membershipActive) redirect("/membership");
+
+  const vehicles = await prisma.vehicle.findMany({
+    where: {
+      isSold: false,
+      isRemoved: false,
+      isPublic: true,
+      reports: { none: { status: "PENDING" } },
+    },
+    select: {
+      id: true,
+      uid: true,
+      brand: true,
+      model: true,
+      color: true,
+      year: true,
+      engineCc: true,
+      auctionGrade: true,
+      chassisNumber: true,
+      price: true,
+      mileage: true,
+      isHybrid: true,
+      isElectric: true,
+      description: true,
+      images: true,
+      originalImages: true,
+      showroom: true,
+      auctionSheets: true,
+      auctionSheetOriginals: true,
+      owner: { select: { id: true, name: true, dealership: true } },
+      ownerId: true,
+      isPublic: true,
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  const listedVehicles = vehicles.map((vehicle, index) => ({
+    ...vehicle,
+    serialNumber: index + 1,
+  }));
 
   return (
     <main className="flex min-h-dvh w-full flex-col bg-zinc-950 text-zinc-50">
       <Header userName={user.name?.trim() || user.phone} />
-      <div className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 items-stretch gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(18rem,0.7fr)_minmax(0,2fr)] lg:p-8">
-        <VehicleSearchPanel />
-        <section
-          aria-label="Vehicle listings"
-          className="min-h-[28rem] rounded-2xl border border-zinc-800 bg-zinc-900/50 lg:h-[min(75vh,48rem)]"
-        />
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 p-4 sm:p-6 lg:p-8">
+        <VehicleInventory vehicles={listedVehicles} />
       </div>
       <Footer />
     </main>

@@ -61,25 +61,62 @@ export async function GET(request: Request) {
     const revealCodes =
       new URL(request.url).searchParams.get("revealCodes") === "true";
     const now = new Date();
-    const users = await prisma.user.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      select: {
-        id: true,
-        phone: true,
-        name: true,
-        username: true,
-        dealership: true,
-        role: true,
-        isActivated: true,
-        isDeleted: true,
-        deletedAt: true,
-        deletionReason: true,
-        activationCodeEncrypted: revealCodes,
-        activationExpiresAt: true,
-        createdAt: true,
-      },
-    });
+    const [users, reports] = await Promise.all([
+      prisma.user.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 100,
+        select: {
+          id: true,
+          phone: true,
+          name: true,
+          username: true,
+          dealership: true,
+          role: true,
+          isActivated: true,
+          isDeleted: true,
+          deletedAt: true,
+          deletionReason: true,
+          activationCodeEncrypted: revealCodes,
+          activationExpiresAt: true,
+          createdAt: true,
+          membershipType: true,
+          membershipExpiresAt: true,
+        },
+      }),
+      prisma.vehicleReport.findMany({
+        select: {
+          reporterId: true,
+          status: true,
+          vehicle: { select: { ownerId: true } },
+        },
+      }),
+    ]);
+
+    const reportStats = new Map<
+      number,
+      { submitted: number; against: number; dismissed: number; upheld: number }
+    >();
+    for (const user of users) {
+      reportStats.set(user.id, {
+        submitted: 0,
+        against: 0,
+        dismissed: 0,
+        upheld: 0,
+      });
+    }
+    for (const report of reports) {
+      const reporterStats = reportStats.get(report.reporterId);
+      if (reporterStats) {
+        reporterStats.submitted += 1;
+        if (report.status === "DISMISSED") reporterStats.dismissed += 1;
+        if (report.status === "UPHELD") reporterStats.upheld += 1;
+      }
+      const ownerId = report.vehicle.ownerId;
+      if (ownerId !== null) {
+        const ownerStats = reportStats.get(ownerId);
+        if (ownerStats) ownerStats.against += 1;
+      }
+    }
 
     return NextResponse.json(
       {
@@ -101,6 +138,12 @@ export async function GET(request: Request) {
                       : null,
                 }
               : {}),
+            reportStats: reportStats.get(user.id) ?? {
+              submitted: 0,
+              against: 0,
+              dismissed: 0,
+              upheld: 0,
+            },
           };
         }),
       },

@@ -76,11 +76,26 @@ export async function PATCH(request: Request) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: identity.id },
-      select: { isActivated: true, passwordHash: true },
+      select: {
+        isActivated: true,
+        passwordHash: true,
+        role: true,
+        membershipType: true,
+        membershipExpiresAt: true,
+      },
     });
 
     if (!user?.isActivated || !user.passwordHash) {
       return errorResponse("Authentication required", 401);
+    }
+    if (
+      user.role !== "ADMIN" &&
+      user.membershipType !== "PERMANENT" &&
+      (user.membershipType !== "MONTHLY" ||
+        !user.membershipExpiresAt ||
+        user.membershipExpiresAt <= new Date())
+    ) {
+      return errorResponse("An active membership is required", 403);
     }
 
     const data: { name?: string; passwordHash?: string } = {};

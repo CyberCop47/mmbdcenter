@@ -1,9 +1,17 @@
 import { timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { normalizePhoneNumber } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
-import { hashToken, isOpaqueToken } from "@/lib/session";
+import { createOpaqueToken, hashToken, isOpaqueToken } from "@/lib/session";
+import {
+  DEVICE_COOKIE_NAME,
+  getDeviceCookieOptions,
+  getSessionCookieOptions,
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_SECONDS,
+} from "@/lib/session-config";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -95,31 +103,65 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const result = await prisma.user.updateMany({
-      where: {
-        phone,
-        isActivated: false,
-        isDeleted: false,
-        passwordHash: null,
-        activationCodeHash: submittedCodeHash,
-        activationExpiresAt: { gt: new Date() },
-      },
-      data: {
-        name,
-        passwordHash,
-        isActivated: true,
-        activationCodeHash: null,
-        activationCodeEncrypted: null,
-        activationExpiresAt: null,
-      },
+    const cookieStore = await cookies();
+    const existingDeviceId = cookieStore.get(DEVICE_COOKIE_NAME)?.value;
+    const deviceId = isOpaqueToken(existingDeviceId)
+      ? existingDeviceId
+      : createOpaqueToken();
+    const sessionToken = createOpaqueToken();
+    const deviceIdHash = hashToken(deviceId);
+    const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
+    const activated = await prisma.$transaction(async (transaction) => {
+      const result = await transaction.user.updateMany({
+        where: {
+          phone,
+          isActivated: false,
+          isDeleted: false,
+          passwordHash: null,
+          activationCodeHash: submittedCodeHash,
+          activationExpiresAt: { gt: new Date() },
+        },
+        data: {
+          name,
+          passwordHash,
+          isActivated: true,
+          activationCodeHash: null,
+          activationCodeEncrypted: null,
+          activationExpiresAt: null,
+        },
+      });
+      if (result.count === 0) return false;
+
+      await transaction.deviceSession.upsert({
+        where: { deviceIdHash },
+        create: {
+          deviceIdHash,
+          tokenHash: hashToken(sessionToken),
+          expiresAt,
+          userId: user.id,
+        },
+        update: {
+          tokenHash: hashToken(sessionToken),
+          expiresAt,
+          userId: user.id,
+        },
+      });
+      return true;
     });
 
-    if (result.count === 0) {
+    if (!activated) {
       return NextResponse.json(
         { error: "Phone number or activation code is invalid or expired" },
         { status: 400 },
       );
     }
+
+    cookieStore.set(
+      SESSION_COOKIE_NAME,
+      sessionToken,
+      getSessionCookieOptions(),
+    );
+    cookieStore.set(DEVICE_COOKIE_NAME, deviceId, getDeviceCookieOptions());
 
     return NextResponse.json({ success: true });
   } catch (error) {

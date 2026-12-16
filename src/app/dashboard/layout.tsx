@@ -32,6 +32,7 @@ async function AuthenticatedDashboard({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (!user.membershipActive) redirect("/membership");
 
   return (
     <main className="flex min-h-dvh flex-col bg-zinc-950 text-zinc-50">

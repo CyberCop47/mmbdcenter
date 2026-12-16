@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
 import { Red_Rose } from "next/font/google";
+import Script from "next/script";
+import { PriceVisibilityProvider } from "@/components/universal/price-visibility-provider";
+import {
+  ThemeProvider,
+  themeStorageKey,
+} from "@/components/universal/theme-provider";
 import "./globals.css";
 
 const redRose = Red_Rose({
@@ -16,8 +22,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={redRose.variable}>
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className={redRose.variable} suppressHydrationWarning>
+      <body className="min-h-full flex flex-col">
+        <Script id="theme-init" strategy="beforeInteractive">
+          {`try { document.documentElement.dataset.theme = localStorage.getItem("${themeStorageKey}") === "light" ? "light" : "dark"; } catch { document.documentElement.dataset.theme = "dark"; }`}
+        </Script>
+        <ThemeProvider>
+          <PriceVisibilityProvider>{children}</PriceVisibilityProvider>
+        </ThemeProvider>
+      </body>
     </html>
   );
 }

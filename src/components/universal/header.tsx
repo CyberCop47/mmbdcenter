@@ -1,29 +1,133 @@
 "use client";
 
 import {
+  Bell,
   ChevronDown,
   DollarSign,
+  EyeOff,
   Languages,
   LayoutDashboard,
   LogOut,
+  Moon,
   Settings,
+  Sun,
   UserRound,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { usePriceVisibility } from "@/components/universal/price-visibility-provider";
+import { useTheme } from "@/components/universal/theme-provider";
 
 type HeaderProps = {
   userName: string;
 };
 
+type HeaderNotification = {
+  id: number;
+  title: string;
+  message: string;
+  href: string | null;
+  readAt: string | null;
+};
+
+function isHeaderNotification(value: unknown): value is HeaderNotification {
+  if (typeof value !== "object" || value === null) return false;
+  const notification = value as Record<string, unknown>;
+  return (
+    typeof notification.id === "number" &&
+    typeof notification.title === "string" &&
+    typeof notification.message === "string" &&
+    (typeof notification.href === "string" || notification.href === null) &&
+    (typeof notification.readAt === "string" || notification.readAt === null)
+  );
+}
+
 export default function Header({ userName }: HeaderProps) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<HeaderNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationError, setNotificationError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
+  const pendingNotificationReads = useRef(new Set<number>());
+  const { pricesVisible, togglePrices } = usePriceVisibility();
+  const { theme, setTheme } = useTheme();
+
+  const loadNotifications = useCallback(async () => {
+    setNotificationError("");
+    try {
+      const response = await fetch("/api/notifications", { cache: "no-store" });
+      const result: unknown = await response.json();
+      if (!response.ok || typeof result !== "object" || result === null) {
+        setNotificationError("Could not load notifications.");
+        return;
+      }
+      if (
+        !("notifications" in result) ||
+        !Array.isArray(result.notifications)
+      ) {
+        setNotificationError(
+          "The server returned an invalid notifications response.",
+        );
+        return;
+      }
+      const notificationItems =
+        result.notifications.filter(isHeaderNotification);
+      setNotifications(notificationItems);
+      setUnreadCount(
+        "unreadCount" in result && typeof result.unreadCount === "number"
+          ? result.unreadCount
+          : 0,
+      );
+    } catch {
+      setNotificationError("Could not reach notifications.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNotifications();
+  }, [loadNotifications]);
+
+  async function markNotificationSeen(notification: HeaderNotification) {
+    if (
+      notification.readAt ||
+      pendingNotificationReads.current.has(notification.id)
+    ) {
+      return;
+    }
+
+    pendingNotificationReads.current.add(notification.id);
+    setNotifications((current) =>
+      current.map((item) =>
+        item.id === notification.id
+          ? { ...item, readAt: new Date().toISOString() }
+          : item,
+      ),
+    );
+    setUnreadCount((count) => Math.max(0, count - 1));
+    try {
+      const response = await fetch(`/api/notifications/${notification.id}`, {
+        method: "PATCH",
+      });
+      if (!response.ok) await loadNotifications();
+    } catch {
+      await loadNotifications();
+    } finally {
+      pendingNotificationReads.current.delete(notification.id);
+    }
+  }
+
+  async function markNotificationRead(notification: HeaderNotification) {
+    await markNotificationSeen(notification);
+    setNotificationsOpen(false);
+    router.push(notification.href || "/notifications");
+  }
 
   async function handleSignOut() {
     setLogoutError("");
@@ -90,6 +194,81 @@ export default function Header({ userName }: HeaderProps) {
       </Link>
 
       <nav aria-label="User tools" className="flex items-center gap-1 sm:gap-2">
+        <div className="relative">
+          <button
+            type="button"
+            aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
+            aria-expanded={notificationsOpen}
+            onClick={() => {
+              const nextOpen = !notificationsOpen;
+              setNotificationsOpen(nextOpen);
+              if (nextOpen) void loadNotifications();
+            }}
+            className="relative flex size-10 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <Bell aria-hidden="true" className="size-5" />
+            {unreadCount > 0 && (
+              <span className="absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            )}
+          </button>
+          {notificationsOpen &&
+            createPortal(
+              <section className="fixed inset-x-2 top-[4.25rem] z-50 mx-auto max-h-[calc(100dvh-5rem)] w-[calc(100vw-1rem)] max-w-[22rem] overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-xl sm:inset-x-auto sm:right-4">
+                <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+                  <h2 className="font-semibold text-zinc-100">Notifications</h2>
+                  <Link
+                    href="/notifications"
+                    onClick={() => setNotificationsOpen(false)}
+                    className="text-xs text-accent hover:underline"
+                  >
+                    View all
+                  </Link>
+                </div>
+                {notificationError ? (
+                  <p role="alert" className="p-4 text-sm text-red-300">
+                    {notificationError}
+                  </p>
+                ) : notifications.length === 0 ? (
+                  <p className="p-4 text-sm text-zinc-400">
+                    You are all caught up.
+                  </p>
+                ) : (
+                  <ul className="max-h-[calc(100dvh-10rem)] divide-y divide-zinc-800 overflow-y-auto sm:max-h-96">
+                    {notifications.slice(0, 8).map((notification) => (
+                      <li key={notification.id}>
+                        <button
+                          type="button"
+                          onMouseEnter={() =>
+                            void markNotificationSeen(notification)
+                          }
+                          onClick={() =>
+                            void markNotificationRead(notification)
+                          }
+                          className={`w-full px-4 py-3 text-left transition hover:bg-zinc-800 ${
+                            notification.readAt ? "" : "bg-accent/5"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 text-sm font-medium text-zinc-100">
+                            {!notification.readAt && (
+                              <span className="size-2 shrink-0 rounded-full bg-accent" />
+                            )}
+                            {notification.title}
+                          </span>
+                          <span className="mt-1 block text-xs leading-5 text-zinc-400">
+                            {notification.message}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>,
+              document.body,
+            )}
+        </div>
+
         <button
           type="button"
           aria-label="Change language"
@@ -101,14 +280,21 @@ export default function Header({ userName }: HeaderProps) {
 
         <button
           type="button"
-          aria-label="Hide prices"
-          title="Hide prices"
+          aria-label={pricesVisible ? "Hide prices" : "Show prices"}
+          aria-pressed={!pricesVisible}
+          title={pricesVisible ? "Hide prices" : "Show prices"}
+          onClick={togglePrices}
           className="group flex size-10 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          <DollarSign
-            aria-hidden="true"
-            className="size-5 transition-transform group-hover:scale-110"
-          />
+          <span className="relative flex size-6 items-center justify-center">
+            <DollarSign aria-hidden="true" className="size-5" />
+            {!pricesVisible && (
+              <EyeOff
+                aria-hidden="true"
+                className="absolute -bottom-1 -right-1 size-3.5 rounded-full bg-zinc-200 p-0.5 text-zinc-900"
+              />
+            )}
+          </span>
         </button>
 
         <div className="relative ml-1" ref={menuRef}>
@@ -158,6 +344,38 @@ export default function Header({ userName }: HeaderProps) {
               <Settings aria-hidden="true" className="size-4 text-black" />
               Settings
             </Link>
+            <div className="px-3 pb-1 pt-3">
+              <p className="text-xs font-medium text-zinc-500">Appearance</p>
+              <fieldset className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-zinc-950 p-1">
+                <legend className="sr-only">Color theme</legend>
+                <button
+                  type="button"
+                  aria-pressed={theme === "light"}
+                  onClick={() => setTheme("light")}
+                  className={`flex items-center justify-center gap-2 rounded-md px-2 py-2 text-xs transition ${
+                    theme === "light"
+                      ? "bg-accent text-zinc-950"
+                      : "text-zinc-400 hover:bg-zinc-800"
+                  }`}
+                >
+                  <Sun aria-hidden="true" className="size-3.5" />
+                  Light
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={theme === "dark"}
+                  onClick={() => setTheme("dark")}
+                  className={`flex items-center justify-center gap-2 rounded-md px-2 py-2 text-xs transition ${
+                    theme === "dark"
+                      ? "bg-accent text-zinc-950"
+                      : "text-zinc-400 hover:bg-zinc-800"
+                  }`}
+                >
+                  <Moon aria-hidden="true" className="size-3.5" />
+                  Dark
+                </button>
+              </fieldset>
+            </div>
             <div className="my-1.5 border-t border-zinc-800" />
             {logoutError && (
               <p

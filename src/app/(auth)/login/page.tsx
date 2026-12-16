@@ -3,7 +3,9 @@
 import { ArrowRight, Lock, Phone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
+import AuthBrand from "@/components/universal/auth-brand";
+import AuthField from "@/components/universal/auth-field";
 import { normalizePhoneNumber } from "@/lib/phone";
 
 export default function LoginPage() {
@@ -13,113 +15,101 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(e: React.SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setError("");
     setLoading(true);
 
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone: normalizePhoneNumber(phone), password }),
-    });
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: normalizePhoneNumber(phone), password }),
+      });
+      const payload: unknown = await response.json();
 
-    const data = await res.json();
-    setLoading(false);
+      if (!response.ok) {
+        const message =
+          typeof payload === "object" &&
+          payload !== null &&
+          "error" in payload &&
+          typeof payload.error === "string"
+            ? payload.error
+            : "Login failed. Check your details and try again.";
+        setError(message);
+        return;
+      }
 
-    if (!res.ok) {
-      setError(data.error || "Login failed");
-      return;
+      router.replace("/");
+      router.refresh();
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    } finally {
+      setLoading(false);
     }
-
-    router.push("/dashboard");
-    router.refresh();
   }
 
   return (
-    <main className="flex h-full w-full items-center justify-center bg-zinc-950 px-6 py-12 text-zinc-50 rounded-2xl">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent/10">
-            <span className="text-lg font-bold tracking-tight text-zinc-950">
-              N
-            </span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Sign in to Nitrous Auto
-          </h1>
-          <p className="mt-2 text-sm text-zinc-500">
-            Enter your phone number and password
-          </p>
-        </div>
+    <section className="w-full max-w-md rounded-3xl border border-outline bg-surface p-6 shadow-xl shadow-slate-950/5 sm:p-9">
+      <header className="mb-8 text-center">
+        <AuthBrand />
+        <h1 className="mt-6 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          Welcome back
+        </h1>
+        <p className="mt-2 text-sm text-muted">
+          Sign in to your Nitrous Auto account
+        </p>
+      </header>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="phone"
-              className="block text-sm font-medium text-zinc-300"
-            >
-              Phone number
-            </label>
-            <div className="relative">
-              <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-600" />
-              <input
-                id="phone"
-                required
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(normalizePhoneNumber(e.target.value))}
-                placeholder="01700000000"
-                autoComplete="tel"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-200 py-2.5 pl-10 pr-3 text-sm text-zinc-950 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
-              />
-            </div>
-          </div>
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <AuthField
+          id="phone"
+          label="Phone number"
+          icon={Phone}
+          required
+          type="tel"
+          value={phone}
+          onChange={(event) =>
+            setPhone(normalizePhoneNumber(event.target.value))
+          }
+          placeholder="01700000000"
+          autoComplete="tel"
+        />
+        <AuthField
+          id="password"
+          label="Password"
+          icon={Lock}
+          required
+          type="password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          placeholder="Enter your password"
+          autoComplete="current-password"
+        />
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="password"
-              className="block text-sm font-medium text-zinc-300"
-            >
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-600" />
-              <input
-                id="password"
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                autoComplete="current-password"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-200 py-2.5 pl-10 pr-3 text-sm text-zinc-950 placeholder-zinc-600 outline-none transition focus:border-accent/70 focus:ring-2 focus:ring-accent/15"
-              />
-            </div>
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-900/50 bg-red-950/30 px-3 py-2.5 text-sm text-red-400"
-            >
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="group flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 disabled:cursor-not-allowed disabled:opacity-60"
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-900/50 bg-red-950/30 px-3 py-2.5 text-sm text-red-400"
           >
-            {loading ? "Signing in…" : "Sign in"}
-            {!loading && (
-              <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-            )}
-          </button>
-        </form>
+            {error}
+          </p>
+        )}
 
-        <p className="mt-4 text-center text-sm text-zinc-500">
+        <button
+          type="submit"
+          disabled={loading}
+          className="group flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {loading ? "Signing in…" : "Sign in"}
+          {!loading && (
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+          )}
+        </button>
+      </form>
+
+      <div className="mt-6 flex flex-col gap-3 text-center text-sm text-muted">
+        <p>
           Forgot your password?{" "}
           <Link
             href="/forget"
@@ -128,8 +118,7 @@ export default function LoginPage() {
             Contact an administrator
           </Link>
         </p>
-
-        <p className="mt-8 text-center text-sm text-zinc-500">
+        <p>
           First time here?{" "}
           <Link
             href="/activate"
@@ -139,6 +128,6 @@ export default function LoginPage() {
           </Link>
         </p>
       </div>
-    </main>
+    </section>
   );
 }

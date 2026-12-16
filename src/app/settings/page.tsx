@@ -39,10 +39,27 @@ async function AuthenticatedSettings() {
 
   const user = await prisma.user.findUnique({
     where: { id: identity.id },
-    select: { name: true, phone: true, isActivated: true },
+    select: {
+      name: true,
+      phone: true,
+      isActivated: true,
+      isDeleted: true,
+      role: true,
+      membershipType: true,
+      membershipExpiresAt: true,
+    },
   });
 
   if (!user?.isActivated) redirect("/login");
+  if (
+    user.role !== "ADMIN" &&
+    user.membershipType !== "PERMANENT" &&
+    (user.membershipType !== "MONTHLY" ||
+      !user.membershipExpiresAt ||
+      user.membershipExpiresAt <= new Date())
+  ) {
+    redirect("/membership");
+  }
 
   return (
     <main className="flex min-h-dvh w-full flex-col bg-zinc-950 text-zinc-50">

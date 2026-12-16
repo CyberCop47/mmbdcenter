@@ -17,24 +17,63 @@ enum Role {
   STAFF
 }
 
+enum MembershipType {
+  NONE
+  MONTHLY
+  PERMANENT
+}
+
+enum VehicleReportStatus {
+  PENDING
+  DISMISSED
+  UPHELD
+  WITHDRAWN
+}
+
+enum WebsiteReportStatus {
+  PENDING
+  RESOLVED
+  DISMISSED
+  WITHDRAWN
+}
+
+enum VehicleSaleStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+}
+
 model User {
-  id                      Int             @id @default(autoincrement())
-  phone                   String          @unique
+  id                      Int               @id @default(autoincrement())
+  phone                   String            @unique
   passwordHash            String?
   name                    String?
-  username                String?         @unique
+  username                String?           @unique
   dealership              String
-  activationCodeHash      String?         @unique
+  activationCodeHash      String?           @unique
   activationCodeEncrypted String?
   activationExpiresAt     DateTime?
-  role                    Role            @default(STAFF)
-  isActivated             Boolean         @default(false)
-  isDeleted               Boolean         @default(false)
+  role                    Role              @default(STAFF)
+  isActivated             Boolean           @default(false)
+  isDeleted               Boolean           @default(false)
+  membershipType          MembershipType    @default(NONE)
+  membershipExpiresAt     DateTime?
   deletedAt               DateTime?
   deletionReason          String?
-  createdAt               DateTime        @default(now())
-  updatedAt               DateTime        @updatedAt
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
   deviceSessions          DeviceSession[]
+  vehicles                Vehicle[]
+  notifications           Notification[]
+  reportsMade             VehicleReport[]   @relation("ReportReporter")
+  reportsResolved         VehicleReport[]   @relation("ReportResolver")
+  saleRequestsMade        VehicleSale[]     @relation("SaleRequester")
+  saleRequestsReceived    VehicleSale[]     @relation("SaleOwner")
+  vehiclesSold            Vehicle[]         @relation("VehicleSeller")
+  activitiesPerformed     VehicleActivity[] @relation("VehicleActivityActor")
+  activitiesOnInventory   VehicleActivity[] @relation("VehicleActivityOwner")
+  websiteReportsMade      WebsiteReport[]   @relation("WebsiteReportReporter")
+  websiteReportsResolved  WebsiteReport[]   @relation("WebsiteReportResolver")
 }
 
 model DeletedUserNumber {
@@ -55,4 +94,147 @@ model DeviceSession {
   updatedAt    DateTime @updatedAt
 
   @@index([userId])
+}
+
+model Vehicle {
+  id                    Int                 @id @default(autoincrement())
+  uid                   String              @unique @default(uuid())
+  brand                 String              @db.VarChar(80)
+  model                 String              @db.VarChar(100)
+  color                 String              @db.VarChar(60)
+  year                  Int
+  engineCc              Int
+  auctionGrade          String              @db.VarChar(30)
+  chassisNumber         String              @unique @db.VarChar(80)
+  price                 Int
+  mileage               Int
+  isHybrid              Boolean
+  isElectric            Boolean             @default(false)
+  description           String              @default("") @db.VarChar(2000)
+  images                String[]
+  originalImages        String[]            @default([])
+  showroom              String              @db.VarChar(120)
+  auctionSheets         String[]            @default([])
+  auctionSheetOriginals String[]            @default([])
+  ownerId               Int?
+  soldById              Int?
+  isSold                Boolean             @default(false)
+  isRemoved             Boolean             @default(false)
+  isPublic              Boolean             @default(true)
+  owner                 User?               @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  soldBy                User?               @relation("VehicleSeller", fields: [soldById], references: [id], onDelete: SetNull)
+  reports               VehicleReport[]
+  saleRequests          VehicleSale[]
+  activities            VehicleActivity[]
+  shareTokens           VehicleShareToken[]
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  @@index([ownerId])
+  @@index([soldById])
+  @@index([brand, model])
+  @@index([price])
+  @@index([mileage])
+}
+
+model VehicleShareToken {
+  id        Int      @id @default(autoincrement())
+  tokenHash String   @unique @db.Char(64)
+  vehicleId Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, expiresAt])
+  @@index([expiresAt])
+}
+
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  type      String    @db.VarChar(40)
+  title     String    @db.VarChar(160)
+  message   String    @db.VarChar(500)
+  href      String?   @db.VarChar(500)
+  dedupeKey String?   @unique @db.VarChar(200)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+model VehicleReport {
+  id           Int                 @id @default(autoincrement())
+  vehicleId    Int
+  reporterId   Int
+  resolvedById Int?
+  title        String              @db.VarChar(120)
+  description  String              @db.VarChar(2000)
+  proofFiles   String[]            @default([])
+  status       VehicleReportStatus @default(PENDING)
+  createdAt    DateTime            @default(now())
+  resolvedAt   DateTime?
+  vehicle      Vehicle             @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  reporter     User                @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy   User?               @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reporterId, status])
+  @@index([vehicleId, status])
+}
+
+model VehicleSale {
+  id          Int               @id @default(autoincrement())
+  vehicleId   Int
+  requesterId Int
+  ownerId     Int
+  status      VehicleSaleStatus @default(PENDING)
+  createdAt   DateTime          @default(now())
+  resolvedAt  DateTime?
+  vehicle     Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  requester   User              @relation("SaleRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  owner       User              @relation("SaleOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, status, createdAt])
+  @@index([requesterId, createdAt])
+}
+
+model VehicleActivity {
+  id          Int      @id @default(autoincrement())
+  type        String   @db.VarChar(40)
+  title       String   @db.VarChar(160)
+  message     String   @db.VarChar(500)
+  actorId     Int?
+  actorName   String?  @db.VarChar(120)
+  ownerId     Int?
+  vehicleId   Int?
+  vehicleUid  String?  @db.VarChar(36)
+  vehicleName String   @db.VarChar(200)
+  createdAt   DateTime @default(now())
+  actor       User?    @relation("VehicleActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+  owner       User?    @relation("VehicleActivityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  vehicle     Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([ownerId, createdAt])
+  @@index([vehicleId, createdAt])
+}
+
+model WebsiteReport {
+  id           Int                 @id @default(autoincrement())
+  reporterId   Int
+  resolvedById Int?
+  title        String              @db.VarChar(120)
+  description  String              @db.VarChar(2000)
+  status       WebsiteReportStatus @default(PENDING)
+  createdAt    DateTime            @default(now())
+  resolvedAt   DateTime?
+  reporter     User                @relation("WebsiteReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy   User?               @relation("WebsiteReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reporterId, status])
 }

@@ -1,0 +1,653 @@
+"use client";
+
+import { Flag, X } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import VehicleShareButton from "@/components/homepage/vehicle-share-button";
+import { usePriceVisibility } from "@/components/universal/price-visibility-provider";
+import type { VehicleListing } from "@/lib/vehicle";
+
+const currency = new Intl.NumberFormat("en-BD", {
+  style: "currency",
+  currency: "BDT",
+  maximumFractionDigits: 0,
+});
+const number = new Intl.NumberFormat("en-BD");
+
+export default function VehicleDetailPage({
+  vehicle,
+  serialNumber,
+  currentUserId,
+  isAdmin,
+  pendingSales,
+}: {
+  vehicle: VehicleListing;
+  serialNumber: number | null;
+  currentUserId: number;
+  isAdmin: boolean;
+  pendingSales: {
+    id: number;
+    requester: { id: number; name: string | null; phone: string };
+    createdAt: string;
+  }[];
+}) {
+  const router = useRouter();
+  const { pricesVisible } = usePriceVisibility();
+  const [activePhoto, setActivePhoto] = useState(0);
+  const [activeSheet, setActiveSheet] = useState(0);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [contactDialog, setContactDialog] = useState<
+    "contact" | "request" | null
+  >(null);
+  const [reportTitle, setReportTitle] = useState("");
+  const [reportDescription, setReportDescription] = useState("");
+  const [reportFiles, setReportFiles] = useState<File[]>([]);
+  const proofInputRef = useRef<HTMLInputElement>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [working, setWorking] = useState(false);
+  const isOwner = vehicle.ownerId === currentUserId;
+  const canManage = isOwner || isAdmin;
+  const hasPendingSales = pendingSales.length > 0;
+  const hasMyPendingSale = pendingSales.some(
+    (sale) => sale.requester.id === currentUserId,
+  );
+
+  async function sendAction(url: string, method: string, body?: unknown) {
+    setWorking(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(url, {
+        method,
+        headers:
+          body && !(body instanceof FormData)
+            ? { "Content-Type": "application/json" }
+            : undefined,
+        body:
+          body instanceof FormData
+            ? body
+            : body
+              ? JSON.stringify(body)
+              : undefined,
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const detail =
+          typeof result === "object" &&
+          result !== null &&
+          "error" in result &&
+          typeof result.error === "string"
+            ? result.error
+            : "Could not complete the request.";
+        setError(detail);
+        return false;
+      }
+      router.refresh();
+      return true;
+    } catch {
+      setError("Could not reach the server. Please try again.");
+      return false;
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function reportVehicle(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData();
+    formData.set("title", reportTitle);
+    formData.set("description", reportDescription);
+    for (const file of reportFiles) formData.append("proofFiles", file);
+    const success = await sendAction(
+      `/api/vehicles/${vehicle.uid}/reports`,
+      "POST",
+      formData,
+    );
+    if (success) {
+      setReportTitle("");
+      setReportDescription("");
+      setReportFiles([]);
+      if (proofInputRef.current) proofInputRef.current.value = "";
+      setReportOpen(false);
+      setMessage(
+        "Report submitted. The listing is hidden while it is reviewed.",
+      );
+    }
+  }
+
+  async function requestSale() {
+    if (!isOwner) {
+      setError("");
+      setContactDialog("request");
+      return;
+    }
+
+    const success = await sendAction(
+      `/api/vehicles/${vehicle.uid}/sales`,
+      "POST",
+    );
+    if (success) {
+      setMessage(
+        isOwner
+          ? "Vehicle marked as sold and moved to the archive."
+          : "Sale request sent to the owner for confirmation.",
+      );
+    }
+  }
+
+  async function confirmSaleRequest() {
+    const success = await sendAction(
+      `/api/vehicles/${vehicle.uid}/sales`,
+      "POST",
+    );
+    if (success) {
+      setContactDialog(null);
+      setMessage("Sale request sent to the owner for confirmation.");
+    }
+  }
+
+  async function answerSale(id: number, decision: "CONFIRMED" | "DECLINED") {
+    const success = await sendAction(`/api/vehicle-sales/${id}`, "PATCH", {
+      decision,
+    });
+    if (success) setMessage("Sale request updated.");
+  }
+
+  const detailItems = [
+    ["Brand", vehicle.brand],
+    ["Model", vehicle.model],
+    ["Color", vehicle.color],
+    ["Year", String(vehicle.year)],
+    ["Engine capacity", `${number.format(vehicle.engineCc)} cc`],
+    ["Mileage", `${number.format(vehicle.mileage)} km`],
+    [
+      "Mode",
+      vehicle.isElectric
+        ? "Electric"
+        : vehicle.isHybrid
+          ? "Hybrid"
+          : "Non-hybrid",
+    ],
+    ["Auction grade", vehicle.auctionGrade],
+    ["Chassis number", vehicle.chassisNumber],
+  ];
+
+  return (
+    <main className="min-h-dvh bg-zinc-950 text-zinc-50">
+      <div className="mx-auto max-w-[1700px] px-4 py-6 sm:px-6 lg:px-8">
+        <Link href="/" className="text-sm text-accent hover:underline">
+          ← Back to inventory
+        </Link>
+        <header className="mb-6 mt-4 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-sm text-accent">
+              {serialNumber
+                ? `Vehicle SN ${serialNumber}`
+                : vehicle.isSold
+                  ? "Vehicle SOLD"
+                  : "Archived vehicle"}
+            </p>
+            <h1 className="mt-1 text-3xl font-semibold">
+              {vehicle.brand} {vehicle.model}
+            </h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {!vehicle.isSold && !vehicle.isRemoved && (
+              <VehicleShareButton uid={vehicle.uid} large />
+            )}
+            {!isOwner && !vehicle.isSold && !vehicle.isRemoved && (
+              <button
+                type="button"
+                onClick={() => setReportOpen((open) => !open)}
+                className="inline-flex items-center gap-2 rounded-xl border border-red-800/80 bg-red-950/70 px-4 py-2 text-sm font-medium text-red-200 shadow-sm shadow-red-950/40 transition hover:border-red-600 hover:bg-red-900/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+              >
+                <Flag aria-hidden="true" className="size-4" />
+                {reportOpen ? "Cancel report" : "Report vehicle"}
+              </button>
+            )}
+            {canManage && (
+              <Link
+                href="/dashboard/cars"
+                className="rounded-xl border border-zinc-700 px-4 py-2 text-sm text-zinc-200 hover:border-accent/50 hover:text-accent"
+              >
+                Manage cars
+              </Link>
+            )}
+          </div>
+        </header>
+
+        {(error || message) && (
+          <p
+            role={error ? "alert" : "status"}
+            className={`mb-5 rounded-xl border p-3 text-sm ${
+              error
+                ? "border-red-900/60 bg-red-950/30 text-red-200"
+                : "border-emerald-900/60 bg-emerald-950/30 text-emerald-200"
+            }`}
+          >
+            {error || message}
+          </p>
+        )}
+
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(15rem,0.8fr)_minmax(20rem,1.3fr)_minmax(20rem,1fr)]">
+          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+            <h2 className="mb-3 font-semibold">Auction sheet</h2>
+            {vehicle.auctionSheets.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPreview(vehicle.auctionSheets[activeSheet])}
+                  className="block w-full cursor-zoom-in overflow-hidden rounded-xl bg-black"
+                >
+                  <Image
+                    src={vehicle.auctionSheets[activeSheet]}
+                    alt={`Auction sheet ${activeSheet + 1}`}
+                    width={900}
+                    height={1200}
+                    unoptimized
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                </button>
+                {vehicle.auctionSheets.length > 1 && (
+                  <div className="mt-3 flex gap-2 overflow-x-auto">
+                    {vehicle.auctionSheets.map((sheet, index) => (
+                      <button
+                        key={sheet}
+                        type="button"
+                        aria-label={`Show auction sheet ${index + 1}`}
+                        aria-pressed={activeSheet === index}
+                        onClick={() => setActiveSheet(index)}
+                        className={`size-14 shrink-0 overflow-hidden rounded-lg border ${
+                          activeSheet === index
+                            ? "border-accent"
+                            : "border-zinc-700"
+                        }`}
+                      >
+                        <Image
+                          src={sheet}
+                          alt=""
+                          width={56}
+                          height={56}
+                          unoptimized
+                          className="size-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-zinc-500">
+                No auction sheet provided.
+              </p>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+            <h2 className="mb-3 font-semibold">Vehicle photos</h2>
+            <button
+              type="button"
+              onClick={() => setPreview(vehicle.images[activePhoto] ?? null)}
+              className="block aspect-[16/10] w-full cursor-zoom-in overflow-hidden rounded-xl bg-black"
+            >
+              {vehicle.images[activePhoto] && (
+                <Image
+                  src={vehicle.images[activePhoto]}
+                  alt={`${vehicle.brand} ${vehicle.model}, photo ${activePhoto + 1}`}
+                  width={1200}
+                  height={800}
+                  unoptimized
+                  className="size-full object-contain"
+                />
+              )}
+            </button>
+            {vehicle.images.length > 1 && (
+              <div className="mt-3 flex gap-2 overflow-x-auto">
+                {vehicle.images.map((image, index) => (
+                  <button
+                    key={image}
+                    type="button"
+                    aria-label={`Show vehicle photo ${index + 1}`}
+                    aria-pressed={activePhoto === index}
+                    onClick={() => setActivePhoto(index)}
+                    className={`size-16 shrink-0 overflow-hidden rounded-lg border ${
+                      activePhoto === index
+                        ? "border-accent"
+                        : "border-zinc-700"
+                    }`}
+                  >
+                    <Image
+                      src={image}
+                      alt=""
+                      width={64}
+                      height={64}
+                      unoptimized
+                      className="size-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="font-semibold">Vehicle details</h2>
+              <p className="text-lg font-semibold text-accent">
+                {pricesVisible ? currency.format(vehicle.price) : "••••••"}
+              </p>
+            </div>
+            <dl className="grid grid-cols-2 gap-2">
+              {detailItems.map(([label, value]) => (
+                <div
+                  key={label}
+                  className="min-w-0 rounded-lg border border-zinc-800 bg-zinc-950/50 p-3"
+                >
+                  <dt className="text-xs text-zinc-500">{label}</dt>
+                  <dd className="mt-1 break-words text-sm text-zinc-200">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {vehicle.description && (
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/50 p-3">
+                <p className="text-xs text-zinc-500">Description</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-zinc-200">
+                  {vehicle.description}
+                </p>
+              </div>
+            )}
+            {!vehicle.isSold &&
+              !vehicle.isRemoved &&
+              (isOwner && hasPendingSales ? (
+                <p className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
+                  Resolve the pending sale request
+                  {pendingSales.length === 1 ? "" : "s"} below before marking
+                  this vehicle sold.
+                </p>
+              ) : !isOwner && hasMyPendingSale ? (
+                <p className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
+                  Your sale request is awaiting the owner’s decision.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  disabled={working || !vehicle.ownerId}
+                  onClick={() => void requestSale()}
+                  className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-accent/90 disabled:opacity-50"
+                >
+                  {working
+                    ? "Please wait…"
+                    : isOwner
+                      ? "Mark as sold"
+                      : "Request sale confirmation"}
+                </button>
+              ))}
+            {!isOwner &&
+              !vehicle.isSold &&
+              !vehicle.isRemoved &&
+              vehicle.owner && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError("");
+                    setContactDialog("contact");
+                  }}
+                  className="w-full rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-accent/60 hover:text-accent"
+                >
+                  Contact owner
+                </button>
+              )}
+            {isOwner && pendingSales.length > 0 && (
+              <section className="space-y-3 border-t border-zinc-800 pt-4">
+                <h3 className="font-medium">Sale requests</h3>
+                {pendingSales.map((sale) => (
+                  <div
+                    key={sale.id}
+                    className="rounded-lg border border-zinc-800 p-3"
+                  >
+                    <p className="text-sm text-zinc-200">
+                      A staff member requests to mark this vehicle sold.
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        disabled={working}
+                        onClick={() => void answerSale(sale.id, "CONFIRMED")}
+                        className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-zinc-950"
+                      >
+                        Confirm sold
+                      </button>
+                      <button
+                        type="button"
+                        disabled={working}
+                        onClick={() => void answerSale(sale.id, "DECLINED")}
+                        className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {!isOwner && !vehicle.isSold && !vehicle.isRemoved && reportOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <button
+            type="button"
+            aria-label="Close report form"
+            onClick={() => setReportOpen(false)}
+            className="absolute inset-0 size-full cursor-default"
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-vehicle-title"
+            className="relative z-10 max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-red-900/70 bg-zinc-950 p-5 shadow-2xl shadow-red-950/30 sm:p-6"
+          >
+            <header className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-red-400">
+                  Vehicle report
+                </p>
+                <h2
+                  id="report-vehicle-title"
+                  className="mt-1 text-xl font-semibold text-zinc-100"
+                >
+                  Report this vehicle
+                </h2>
+                <p className="mt-1 text-sm text-zinc-400">
+                  Explain the issue and include proof if available.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close report form"
+                onClick={() => setReportOpen(false)}
+                className="rounded-lg p-2 text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+              >
+                <X aria-hidden="true" className="size-5" />
+              </button>
+            </header>
+            <form onSubmit={reportVehicle} className="space-y-4">
+              <label className="block text-sm font-medium text-zinc-200">
+                Title
+                <input
+                  value={reportTitle}
+                  onChange={(event) => setReportTitle(event.target.value)}
+                  minLength={3}
+                  maxLength={120}
+                  required
+                  placeholder="Same chassis number"
+                  className="mt-2 w-full rounded-xl border border-red-900/60 bg-zinc-900 p-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-red-500"
+                />
+              </label>
+              <label className="block text-sm font-medium text-zinc-200">
+                Description
+                <textarea
+                  value={reportDescription}
+                  onChange={(event) => setReportDescription(event.target.value)}
+                  minLength={5}
+                  maxLength={2000}
+                  required
+                  rows={4}
+                  placeholder="I have a car with the same chassis number and proof that it is mine."
+                  className="mt-2 w-full rounded-xl border border-red-900/60 bg-zinc-900 p-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-red-500"
+                />
+              </label>
+              <div>
+                <label
+                  htmlFor="report-proof-files"
+                  className="block text-sm font-medium text-zinc-200"
+                >
+                  Photos or proof (optional)
+                </label>
+                <input
+                  ref={proofInputRef}
+                  id="report-proof-files"
+                  type="file"
+                  accept="image/*,.pdf,application/pdf"
+                  multiple
+                  onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? []);
+                    if (files.length > 5) {
+                      setError("Choose no more than 5 proof files.");
+                      event.currentTarget.value = "";
+                      return;
+                    }
+                    setError("");
+                    setReportFiles(files);
+                  }}
+                  className="mt-2 block w-full cursor-pointer rounded-xl border border-red-900/60 bg-zinc-900 p-2 text-sm text-zinc-300 file:mr-3 file:rounded-lg file:border-0 file:bg-red-900/50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-red-100 hover:file:bg-red-800/70"
+                />
+                <p className="mt-1 text-xs text-zinc-500">
+                  Up to 5 image or PDF files, 10 MB each.
+                </p>
+                {reportFiles.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-xs text-zinc-400">
+                    {reportFiles.map((file) => (
+                      <li key={`${file.name}-${file.lastModified}`}>
+                        {file.name}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              {error && (
+                <p role="alert" className="text-sm text-red-300">
+                  {error}
+                </p>
+              )}
+              <footer className="flex justify-end gap-2 border-t border-zinc-800 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setReportOpen(false)}
+                  className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={working}
+                  className="rounded-lg border border-red-700 bg-red-800 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+                >
+                  {working ? "Submitting report…" : "Submit report"}
+                </button>
+              </footer>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {contactDialog && !isOwner && vehicle.owner && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <button
+            type="button"
+            aria-label="Close contact details"
+            onClick={() => setContactDialog(null)}
+            className="absolute inset-0 size-full"
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="owner-contact-title"
+            className="relative z-10 w-full max-w-sm rounded-2xl border border-zinc-700 bg-zinc-950 p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="owner-contact-title" className="font-semibold">
+                Contact owner
+              </h2>
+              <button
+                type="button"
+                aria-label="Close contact details"
+                onClick={() => setContactDialog(null)}
+                className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <X aria-hidden="true" className="size-5" />
+              </button>
+            </div>
+            <a
+              href={`tel:${vehicle.owner.phone}`}
+              className="mt-4 block rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-center font-medium text-accent"
+            >
+              {vehicle.owner.phone}
+            </a>
+            {contactDialog === "request" && (
+              <>
+                {error && (
+                  <p role="alert" className="mt-3 text-sm text-red-300">
+                    {error}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={working}
+                  onClick={() => void confirmSaleRequest()}
+                  className="mt-3 w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-zinc-950 disabled:opacity-50"
+                >
+                  {working ? "Sending…" : "Request sale confirmation"}
+                </button>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      {preview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
+          <button
+            type="button"
+            aria-label="Close image"
+            onClick={() => setPreview(null)}
+            className="absolute inset-0 size-full cursor-zoom-out"
+          />
+          <Image
+            src={preview}
+            alt={`${vehicle.brand} ${vehicle.model}`}
+            width={1800}
+            height={1400}
+            unoptimized
+            className="relative z-10 max-h-[90vh] max-w-[90vw] object-contain"
+          />
+          <button
+            type="button"
+            aria-label="Close image"
+            onClick={() => setPreview(null)}
+            className="absolute right-4 top-4 z-20 rounded-full border border-black/20 bg-white p-2 text-black shadow-lg transition hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <X aria-hidden="true" className="size-5" />
+          </button>
+        </div>
+      )}
+    </main>
+  );
+}

@@ -66,6 +66,8 @@ export async function PATCH(request: Request, context: RouteContext) {
   const hasDealership = Object.hasOwn(body, "dealership");
   const hasRole = Object.hasOwn(body, "role");
   const hasDeleted = Object.hasOwn(body, "isDeleted");
+  const hasMembershipType = Object.hasOwn(body, "membershipType");
+  const hasMembershipMonths = Object.hasOwn(body, "membershipMonths");
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const phone =
     typeof body.phone === "string" ? normalizePhoneNumber(body.phone) : "";
@@ -75,8 +77,28 @@ export async function PATCH(request: Request, context: RouteContext) {
     typeof body.deletionReason === "string" ? body.deletionReason.trim() : "";
   const role =
     body.role === "ADMIN" || body.role === "STAFF" ? body.role : null;
+  const membershipType =
+    body.membershipType === "NONE" ||
+    body.membershipType === "MONTHLY" ||
+    body.membershipType === "PERMANENT"
+      ? body.membershipType
+      : null;
+  const membershipMonths =
+    typeof body.membershipMonths === "number" &&
+    Number.isInteger(body.membershipMonths) &&
+    body.membershipMonths >= 1 &&
+    body.membershipMonths <= 12
+      ? body.membershipMonths
+      : null;
 
-  if (!hasName && !hasPhone && !hasDealership && !hasRole && !hasDeleted) {
+  if (
+    !hasName &&
+    !hasPhone &&
+    !hasDealership &&
+    !hasRole &&
+    !hasDeleted &&
+    !hasMembershipType
+  ) {
     return errorResponse("Provide at least one account field to update", 400);
   }
   if (hasName && (!name || name.length > 100)) {
@@ -93,6 +115,29 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
   if (hasRole && !role) {
     return errorResponse("Role must be ADMIN or STAFF", 400);
+  }
+  if (hasMembershipType && !membershipType) {
+    return errorResponse(
+      "Membership type must be NONE, MONTHLY, or PERMANENT",
+      400,
+    );
+  }
+  if (
+    hasMembershipMonths &&
+    (!hasMembershipType ||
+      membershipType !== "MONTHLY" ||
+      membershipMonths === null)
+  ) {
+    return errorResponse(
+      "Monthly membership requires a duration between 1 and 12 months",
+      400,
+    );
+  }
+  if (membershipType === "MONTHLY" && membershipMonths === null) {
+    return errorResponse(
+      "Monthly membership requires a duration between 1 and 12 months",
+      400,
+    );
   }
   if (hasDeleted && typeof body.isDeleted !== "boolean") {
     return errorResponse("isDeleted must be a boolean", 400);
@@ -116,6 +161,8 @@ export async function PATCH(request: Request, context: RouteContext) {
     isDeleted?: boolean;
     deletedAt?: Date | null;
     deletionReason?: string | null;
+    membershipType?: "NONE" | "MONTHLY" | "PERMANENT";
+    membershipExpiresAt?: Date | null;
   } = {};
   if (hasName) data.name = name;
   if (hasPhone) data.phone = phone;
@@ -125,6 +172,9 @@ export async function PATCH(request: Request, context: RouteContext) {
     data.isDeleted = body.isDeleted;
     data.deletedAt = body.isDeleted ? new Date() : null;
     data.deletionReason = body.isDeleted ? deletionReason : null;
+  }
+  if (hasMembershipType && membershipType) {
+    data.membershipType = membershipType;
   }
 
   try {
@@ -137,6 +187,8 @@ export async function PATCH(request: Request, context: RouteContext) {
             role: true,
             isActivated: true,
             isDeleted: true,
+            membershipType: true,
+            membershipExpiresAt: true,
           },
         });
         if (!target)
@@ -200,6 +252,34 @@ export async function PATCH(request: Request, context: RouteContext) {
           }
         }
 
+        if (hasMembershipType && membershipType) {
+          let membershipExpiresAt: Date | null = null;
+          if (membershipType === "MONTHLY" && membershipMonths !== null) {
+            const now = new Date();
+            const activeExistingEnd =
+              target.membershipType === "MONTHLY" &&
+              target.membershipExpiresAt &&
+              target.membershipExpiresAt > now
+                ? target.membershipExpiresAt
+                : now;
+            membershipExpiresAt = new Date(activeExistingEnd);
+            const originalDay = membershipExpiresAt.getUTCDate();
+            membershipExpiresAt.setUTCDate(1);
+            membershipExpiresAt.setUTCMonth(
+              membershipExpiresAt.getUTCMonth() + membershipMonths,
+            );
+            const lastDay = new Date(
+              Date.UTC(
+                membershipExpiresAt.getUTCFullYear(),
+                membershipExpiresAt.getUTCMonth() + 1,
+                0,
+              ),
+            ).getUTCDate();
+            membershipExpiresAt.setUTCDate(Math.min(originalDay, lastDay));
+          }
+          data.membershipExpiresAt = membershipExpiresAt;
+        }
+
         await transaction.user.update({
           where: { id },
           data: {
@@ -213,6 +293,20 @@ export async function PATCH(request: Request, context: RouteContext) {
               : {}),
           },
         });
+        if (hasMembershipType && membershipType && membershipType !== "NONE") {
+          await transaction.notification.create({
+            data: {
+              userId: id,
+              type: "MEMBERSHIP",
+              title: "Membership updated",
+              message:
+                membershipType === "PERMANENT"
+                  ? "An administrator granted you permanent access."
+                  : `An administrator granted you ${membershipMonths} month${membershipMonths === 1 ? "" : "s"} of access.`,
+              href: "/membership",
+            },
+          });
+        }
         if (hasDeleted && body.isDeleted === true) {
           await transaction.deviceSession.deleteMany({ where: { userId: id } });
         }

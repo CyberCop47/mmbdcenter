@@ -32,6 +32,14 @@ type ManagedUser = {
   deletedAt: string | null;
   deletionReason: string | null;
   activationExpiresAt: string | null;
+  membershipType: "NONE" | "MONTHLY" | "PERMANENT";
+  membershipExpiresAt: string | null;
+  reportStats: {
+    submitted: number;
+    against: number;
+    dismissed: number;
+    upheld: number;
+  };
   createdAt: string;
   activationCode?: string | null;
 };
@@ -55,6 +63,8 @@ type ApiResult = {
   expiresAt?: string;
   conflict?: NumberConflict;
 };
+
+const MONTH_CHOICES = Array.from({ length: 12 }, (_, index) => index + 1);
 
 type Dialog =
   | { kind: "issued" }
@@ -83,6 +93,16 @@ function isManagedUser(value: unknown): value is ManagedUser {
       value.deletionReason === null) &&
     (typeof value.activationExpiresAt === "string" ||
       value.activationExpiresAt === null) &&
+    (value.membershipType === "NONE" ||
+      value.membershipType === "MONTHLY" ||
+      value.membershipType === "PERMANENT") &&
+    (typeof value.membershipExpiresAt === "string" ||
+      value.membershipExpiresAt === null) &&
+    isRecord(value.reportStats) &&
+    typeof value.reportStats.submitted === "number" &&
+    typeof value.reportStats.against === "number" &&
+    typeof value.reportStats.dismissed === "number" &&
+    typeof value.reportStats.upheld === "number" &&
     typeof value.createdAt === "string" &&
     (typeof value.activationCode === "string" ||
       value.activationCode === null ||
@@ -163,7 +183,19 @@ async function readApiResult(response: Response): Promise<ApiResult> {
 
 function getStatus(user: ManagedUser, now: number) {
   if (user.isDeleted) return { label: "Deleted", className: "text-red-300" };
-  if (user.isActivated) return { label: "Active", className: "text-accent" };
+  if (user.isActivated) {
+    if (user.membershipType === "PERMANENT") {
+      return { label: "Permanent", className: "text-accent" };
+    }
+    if (
+      user.membershipType === "MONTHLY" &&
+      user.membershipExpiresAt &&
+      new Date(user.membershipExpiresAt).getTime() > now
+    ) {
+      return { label: "Monthly member", className: "text-accent" };
+    }
+    return { label: "Membership expired", className: "text-red-300" };
+  }
   if (
     user.activationExpiresAt &&
     new Date(user.activationExpiresAt).getTime() > now
@@ -428,6 +460,48 @@ export default function AdminUsersPanel() {
 
       setEditingUserId(null);
       setActionNotice("Account details updated.");
+      await loadUsers();
+    } catch {
+      setActionError("Could not reach the server. Please try again.");
+    } finally {
+      setSavingUserId(null);
+    }
+  }
+
+  async function handleMembershipChange(
+    event: FormEvent<HTMLFormElement>,
+    userId: number,
+  ) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const membershipOption = String(formData.get("membershipOption") ?? "NONE");
+    const isMonthly = membershipOption.startsWith("MONTHLY:");
+    const membershipType = isMonthly
+      ? "MONTHLY"
+      : membershipOption === "PERMANENT"
+        ? "PERMANENT"
+        : "NONE";
+    const membershipMonths = isMonthly
+      ? Number(membershipOption.slice("MONTHLY:".length))
+      : undefined;
+    setSavingUserId(userId);
+    setActionError("");
+    setActionNotice("");
+    try {
+      const response = await fetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          membershipType,
+          ...(membershipMonths !== undefined ? { membershipMonths } : {}),
+        }),
+      });
+      const result = await readApiResult(response);
+      if (!response.ok) {
+        setActionError(result.error || "Could not update membership.");
+        return;
+      }
+      setActionNotice("Membership updated and the user was notified.");
       await loadUsers();
     } catch {
       setActionError("Could not reach the server. Please try again.");
@@ -835,6 +909,21 @@ export default function AdminUsersPanel() {
                                 ? "Administrator"
                                 : "Staff"}
                             </p>
+                            <p className="mt-2 text-xs text-zinc-400">
+                              Reports: {user.reportStats.submitted} submitted ·{" "}
+                              {user.reportStats.against} against ·{" "}
+                              {user.reportStats.dismissed} dismissed ·{" "}
+                              {user.reportStats.upheld} upheld
+                            </p>
+                            {user.membershipType === "MONTHLY" &&
+                              user.membershipExpiresAt && (
+                                <p className="mt-1 text-xs text-zinc-500">
+                                  Membership ends{" "}
+                                  {new Date(
+                                    user.membershipExpiresAt,
+                                  ).toLocaleDateString()}
+                                </p>
+                              )}
                             {codeIsValid && user.activationExpiresAt && (
                               <p className="mt-2 text-xs text-amber-300">
                                 {getRemainingTime(
@@ -884,6 +973,44 @@ export default function AdminUsersPanel() {
                           </button>
                         </div>
                       </div>
+                    )}
+                    {!isEditing && !user.isDeleted && (
+                      <form
+                        className="mt-4 flex flex-wrap items-end gap-2 border-t border-zinc-800 pt-4"
+                        onSubmit={(event) =>
+                          void handleMembershipChange(event, user.id)
+                        }
+                      >
+                        <label className="min-w-40 flex-1 text-xs text-zinc-400">
+                          Membership
+                          <select
+                            name="membershipOption"
+                            defaultValue={
+                              user.membershipType === "MONTHLY"
+                                ? "MONTHLY:1"
+                                : user.membershipType
+                            }
+                            className={`${inputClassName} mt-1`}
+                          >
+                            <option value="NONE">No membership</option>
+                            <option value="PERMANENT">Permanent</option>
+                            {MONTH_CHOICES.map((month) => (
+                              <option key={month} value={`MONTHLY:${month}`}>
+                                {month} month{month === 1 ? "" : "s"}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          className={`${buttonClassName} bg-zinc-950`}
+                          disabled={savingUserId === user.id}
+                          type="submit"
+                        >
+                          {savingUserId === user.id
+                            ? "Saving…"
+                            : "Update membership"}
+                        </button>
+                      </form>
                     )}
                   </article>
                 );

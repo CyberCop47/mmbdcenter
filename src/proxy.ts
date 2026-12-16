@@ -10,8 +10,10 @@ export function proxy(request: NextRequest) {
   const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const deviceId = request.cookies.get(DEVICE_COOKIE_NAME)?.value;
   const { pathname } = request.nextUrl;
+  const isVehicleShareLink = /^\/share\/[A-Za-z0-9_-]{43}$/.test(pathname);
 
   const publicPaths = new Set([
+    "/logo.svg",
     "/login",
     "/activate",
     "/forget",
@@ -26,6 +28,7 @@ export function proxy(request: NextRequest) {
 
   if (
     publicPaths.has(pathname) ||
+    isVehicleShareLink ||
     pathname === "/api/admin/users" ||
     pathname.startsWith("/api/admin/users/")
   ) {
@@ -43,5 +46,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|uploads/).*)"],
 };
