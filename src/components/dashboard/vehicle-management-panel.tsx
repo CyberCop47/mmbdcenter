@@ -921,7 +921,7 @@ export default function VehicleManagementPanel({
                   aria-label={`Relist ${vehicle.brand} ${vehicle.model}`}
                   title="Relist vehicle to edit it or return it to public listings"
                   onClick={() => void handleRelistVehicle(vehicle)}
-                  className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-accent"
+                  className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-accent flex justify-center items-center"
                 >
                   <RotateCcw aria-hidden="true" className="size-4" />
                 </button>

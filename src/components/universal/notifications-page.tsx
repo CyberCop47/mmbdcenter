@@ -111,7 +111,8 @@ export default function NotificationsPage({
             >
               <a
                 href={notification.href || "#"}
-                onMouseEnter={() => void markRead(notification.id)}
+                onPointerEnter={() => void markRead(notification.id)}
+                onFocus={() => void markRead(notification.id)}
                 onClick={() => void markRead(notification.id)}
                 className="block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >

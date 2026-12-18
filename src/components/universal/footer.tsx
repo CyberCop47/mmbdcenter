@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle, Mail, X } from "lucide-react";
 import { useState } from "react";
 
 export default function Footer() {
@@ -46,37 +46,35 @@ export default function Footer() {
   }
 
   return (
-    <footer className="border-t border-zinc-800 bg-zinc-900/80">
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-3 px-4 py-4 text-xs text-zinc-500 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-        <p>
-          Website by Kernax · Contact{" "}
-          <a
-            href="tel:01700770600"
-            className="font-medium text-zinc-300 hover:text-accent"
-          >
-            01700770600
-          </a>
-        </p>
-        <p>
-          Designed by Studio Zenith · Contact{" "}
-          <a
-            href="tel:01939691799"
-            className="font-medium text-zinc-300 hover:text-accent"
-          >
-            01939-691799
-          </a>
-        </p>
-        <div className="flex items-center gap-2">
-          <span>Facing any issues?</span>
+    <footer className="border-t border-zinc-800/80 bg-zinc-950/80">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 py-5 text-xs sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+          <p className="inline-flex items-center gap-2 text-zinc-400">
+            <Mail aria-hidden="true" className="size-3.5 text-accent/80" />
+            <span className="font-medium text-zinc-200">Kernax</span>
+            <span>cybercop474373@gmail.com</span>
+          </p>
+          <p className="inline-flex items-center gap-2 text-zinc-400">
+            <Mail aria-hidden="true" className="size-3.5 text-accent/80" />
+            <span className="font-medium text-zinc-200">Studio Zenith</span>
+            <span>al.sanzid.business@gmail.com</span>
+          </p>
+        </div>
+        <div className="flex items-center gap-2 text-zinc-400">
+          <AlertTriangle
+            aria-hidden="true"
+            className="size-3.5 text-accent/80"
+          />
+          <span>Something not right?</span>
           <button
             type="button"
             onClick={() => {
               setError("");
               setOpen(true);
             }}
-            className="font-medium text-zinc-400 underline-offset-4 hover:text-accent hover:underline"
+            className="font-semibold text-zinc-200 underline decoration-zinc-600 underline-offset-4 transition hover:text-accent hover:decoration-accent"
           >
-            Report here
+            Let us know
           </button>
         </div>
       </div>

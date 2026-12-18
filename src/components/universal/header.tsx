@@ -5,7 +5,6 @@ import {
   ChevronDown,
   DollarSign,
   EyeOff,
-  Languages,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -56,6 +55,8 @@ export default function Header({ userName }: HeaderProps) {
   const [logoutError, setLogoutError] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
   const pendingNotificationReads = useRef(new Set<number>());
+  const locallyReadNotifications = useRef(new Set<number>());
+  const notificationState = useRef<HeaderNotification[]>([]);
   const { pricesVisible, togglePrices } = usePriceVisibility();
   const { theme, setTheme } = useTheme();
 
@@ -79,10 +80,29 @@ export default function Header({ userName }: HeaderProps) {
       }
       const notificationItems =
         result.notifications.filter(isHeaderNotification);
-      setNotifications(notificationItems);
+      let staleLocalReads = 0;
+      const mergedNotifications = notificationItems.map((item) => {
+        const current = notificationState.current.find(
+          (notification) => notification.id === item.id,
+        );
+        if (item.readAt) {
+          locallyReadNotifications.current.delete(item.id);
+          return item;
+        }
+        if (current?.readAt || locallyReadNotifications.current.has(item.id)) {
+          staleLocalReads += 1;
+          return {
+            ...item,
+            readAt: current?.readAt ?? new Date().toISOString(),
+          };
+        }
+        return item;
+      });
+      notificationState.current = mergedNotifications;
+      setNotifications(mergedNotifications);
       setUnreadCount(
         "unreadCount" in result && typeof result.unreadCount === "number"
-          ? result.unreadCount
+          ? Math.max(0, result.unreadCount - staleLocalReads)
           : 0,
       );
     } catch {
@@ -103,11 +123,14 @@ export default function Header({ userName }: HeaderProps) {
     }
 
     pendingNotificationReads.current.add(notification.id);
+    locallyReadNotifications.current.add(notification.id);
+    const readAt = new Date().toISOString();
+    notificationState.current = notificationState.current.map((item) =>
+      item.id === notification.id ? { ...item, readAt } : item,
+    );
     setNotifications((current) =>
       current.map((item) =>
-        item.id === notification.id
-          ? { ...item, readAt: new Date().toISOString() }
-          : item,
+        item.id === notification.id ? { ...item, readAt } : item,
       ),
     );
     setUnreadCount((count) => Math.max(0, count - 1));
@@ -115,8 +138,12 @@ export default function Header({ userName }: HeaderProps) {
       const response = await fetch(`/api/notifications/${notification.id}`, {
         method: "PATCH",
       });
-      if (!response.ok) await loadNotifications();
+      if (!response.ok) {
+        locallyReadNotifications.current.delete(notification.id);
+        await loadNotifications();
+      }
     } catch {
+      locallyReadNotifications.current.delete(notification.id);
       await loadNotifications();
     } finally {
       pendingNotificationReads.current.delete(notification.id);
@@ -240,7 +267,10 @@ export default function Header({ userName }: HeaderProps) {
                       <li key={notification.id}>
                         <button
                           type="button"
-                          onMouseEnter={() =>
+                          onPointerEnter={() =>
+                            void markNotificationSeen(notification)
+                          }
+                          onFocus={() =>
                             void markNotificationSeen(notification)
                           }
                           onClick={() =>
@@ -268,15 +298,6 @@ export default function Header({ userName }: HeaderProps) {
               document.body,
             )}
         </div>
-
-        <button
-          type="button"
-          aria-label="Change language"
-          title="Change language"
-          className="flex size-10 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <Languages aria-hidden="true" className="size-5" />
-        </button>
 
         <button
           type="button"

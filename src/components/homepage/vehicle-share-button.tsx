@@ -45,11 +45,13 @@ export default function VehicleShareButton({
   className = "",
   compact = false,
   large = false,
+  showLabel = false,
 }: {
   uid: string;
   className?: string;
   compact?: boolean;
   large?: boolean;
+  showLabel?: boolean;
 }) {
   const [loading, setLoading] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
@@ -157,7 +159,7 @@ export default function VehicleShareButton({
         onClick={() => void handleShareClick()}
         aria-label={`${shareUrl ? "Open share link" : "Create share link"} for vehicle ${uid}`}
         title={shareUrl ? "Open share link" : "Create share link"}
-        className={`inline-flex shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950/90 text-zinc-300 shadow-sm transition hover:border-accent/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-wait disabled:opacity-60 ${large ? "size-[38px] rounded-xl" : compact ? "size-7" : "size-8"} ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-zinc-700 bg-zinc-950/90 text-zinc-300 shadow-sm transition hover:border-accent/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-wait disabled:opacity-60 ${large ? (showLabel ? "h-[38px] rounded-xl px-3" : "size-[38px] rounded-xl") : compact ? "size-7" : "size-8"} ${className}`}
       >
         {loading ? (
           <span
@@ -167,6 +169,7 @@ export default function VehicleShareButton({
         ) : (
           <Share2 aria-hidden="true" className="size-4" />
         )}
+        {showLabel && <span className="text-sm font-medium">Share</span>}
       </button>
       {open &&
         createPortal(

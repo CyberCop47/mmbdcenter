@@ -197,7 +197,7 @@ export default function VehicleDetailPage({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!vehicle.isSold && !vehicle.isRemoved && (
-              <VehicleShareButton uid={vehicle.uid} large />
+              <VehicleShareButton uid={vehicle.uid} large showLabel />
             )}
             {!isOwner && !vehicle.isSold && !vehicle.isRemoved && (
               <button

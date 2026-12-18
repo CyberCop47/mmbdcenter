@@ -277,6 +277,49 @@ function getArchiveLabel(vehicle: VehicleListing) {
 
 function VehicleImagePreview({ vehicle }: { vehicle: VehicleListing }) {
   const [open, setOpen] = useState(false);
+  const [hoverPosition, setHoverPosition] = useState<{
+    left: number;
+    top: number;
+  } | null>(null);
+  const hoverButtonRef = useRef<HTMLButtonElement>(null);
+
+  const updateHoverPosition = useCallback((button: HTMLButtonElement) => {
+    const bounds = button.getBoundingClientRect();
+    const previewSize = 120;
+    setHoverPosition({
+      left: Math.max(
+        8,
+        Math.min(
+          bounds.left + bounds.width / 2 - previewSize / 2,
+          window.innerWidth - previewSize - 8,
+        ),
+      ),
+      top: Math.max(
+        8,
+        Math.min(
+          bounds.top + bounds.height / 2 - previewSize / 2,
+          window.innerHeight - previewSize - 8,
+        ),
+      ),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!hoverPosition) return;
+
+    function updateOnLayoutChange() {
+      if (hoverButtonRef.current) {
+        updateHoverPosition(hoverButtonRef.current);
+      }
+    }
+
+    window.addEventListener("resize", updateOnLayoutChange);
+    window.addEventListener("scroll", updateOnLayoutChange, true);
+    return () => {
+      window.removeEventListener("resize", updateOnLayoutChange);
+      window.removeEventListener("scroll", updateOnLayoutChange, true);
+    };
+  }, [hoverPosition, updateHoverPosition]);
 
   useEffect(() => {
     if (!open) return;
@@ -301,16 +344,38 @@ function VehicleImagePreview({ vehicle }: { vehicle: VehicleListing }) {
   return (
     <>
       <button
+        ref={hoverButtonRef}
         type="button"
         aria-label={`View image of ${vehicle.brand} ${vehicle.model}`}
         onClick={() => setOpen(true)}
+        onMouseEnter={(event) => updateHoverPosition(event.currentTarget)}
+        onMouseLeave={() => setHoverPosition(null)}
+        onFocus={(event) => updateHoverPosition(event.currentTarget)}
+        onBlur={() => setHoverPosition(null)}
         className="block size-full cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <VehicleImage
           vehicle={vehicle}
-          className="relative z-0 size-full rounded-lg object-cover transition duration-200 group-hover/photo:z-20 group-hover/photo:scale-[2.5] group-hover/photo:shadow-xl"
+          className="relative z-0 size-full rounded-lg object-cover"
         />
       </button>
+      {hoverPosition &&
+        createPortal(
+          <Image
+            src={vehicle.images[0]}
+            alt=""
+            aria-hidden="true"
+            className="vehicle-image-preview-enter pointer-events-none fixed z-[60] size-[120px] rounded-lg border border-zinc-500/80 object-cover shadow-2xl"
+            width={640}
+            height={400}
+            unoptimized
+            style={{
+              left: hoverPosition.left,
+              top: hoverPosition.top,
+            }}
+          />,
+          document.body,
+        )}
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <button
@@ -492,7 +557,6 @@ function VehicleRow({
             </div>
           ) : key === "serial" ? (
             <div className="flex min-w-0 items-center justify-center gap-0">
-              <VehicleShareButton uid={vehicle.uid} compact />
               <button
                 type="button"
                 onClick={onSelect}
