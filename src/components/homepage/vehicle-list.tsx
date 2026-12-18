@@ -3,7 +3,14 @@
 import { LayoutGrid, List, X } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import VehicleShareButton from "@/components/homepage/vehicle-share-button";
 import { usePriceVisibility } from "@/components/universal/price-visibility-provider";
@@ -72,7 +79,6 @@ function ExpandableText({ text }: { text: string }) {
   const [position, setPosition] = useState<{
     left: number;
     top: number;
-    above: boolean;
   } | null>(null);
   const containerRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -87,22 +93,17 @@ function ExpandableText({ text }: { text: string }) {
     if (!trigger) return;
 
     const bounds = trigger.getBoundingClientRect();
-    const popupWidth = Math.min(288, window.innerWidth * 0.75);
-    const popupHeight = tooltipRef.current?.offsetHeight ?? 100;
-    const above =
-      window.innerHeight - bounds.bottom < popupHeight + 12 &&
-      bounds.top > popupHeight + 12;
+    const popupWidth =
+      tooltipRef.current?.getBoundingClientRect().width ||
+      Math.min(288, window.innerWidth * 0.75);
+    const centeredLeft = bounds.left + (bounds.width - popupWidth) / 2;
 
     setPosition({
       left: Math.max(
-        popupWidth / 2 + 8,
-        Math.min(
-          bounds.left + bounds.width / 2,
-          window.innerWidth - popupWidth / 2 - 8,
-        ),
+        8,
+        Math.min(centeredLeft, window.innerWidth - popupWidth - 8),
       ),
-      top: above ? bounds.top - 8 : bounds.bottom + 8,
-      above,
+      top: bounds.bottom + 8,
     });
   }, []);
 
@@ -115,6 +116,10 @@ function ExpandableText({ text }: { text: string }) {
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
+  }, [tooltipVisible, updatePosition]);
+
+  useLayoutEffect(() => {
+    if (tooltipVisible) updatePosition();
   }, [tooltipVisible, updatePosition]);
 
   useEffect(
@@ -222,9 +227,6 @@ function ExpandableText({ text }: { text: string }) {
             style={{
               left: position.left,
               top: position.top,
-              transform: position.above
-                ? "translate(-50%, -100%)"
-                : "translateX(-50%)",
             }}
           >
             {text}
