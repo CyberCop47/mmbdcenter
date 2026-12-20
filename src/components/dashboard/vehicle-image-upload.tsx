@@ -12,6 +12,8 @@ export type VehicleImageSelection = {
   croppedFile: File | null;
 };
 
+type VehicleImageUploadKind = "vehicle" | "vehicle-addition" | "auction-sheet";
+
 type CropRectangle = {
   x: number;
   y: number;
@@ -338,12 +340,14 @@ function ImageSelectionPreview({ file }: { file: File }) {
 export default function VehicleImageUpload({
   kind,
   label,
+  description,
   images,
   onChange,
   maxImages = 10,
 }: {
-  kind: "vehicle" | "auction-sheet";
+  kind: VehicleImageUploadKind;
   label: string;
+  description?: string;
   images: VehicleImageSelection[];
   onChange: (images: VehicleImageSelection[]) => void;
   maxImages?: number;
@@ -442,9 +446,12 @@ export default function VehicleImageUpload({
         <div>
           <p className="text-sm font-medium text-zinc-300">{label}</p>
           <p className="mt-1 text-xs text-zinc-500">
-            {kind === "vehicle"
-              ? "The first photo is the main listing image. Use Set as main to change it."
-              : "At least one auction sheet page is required."}
+            {description ??
+              (kind === "vehicle"
+                ? "The first photo is the main listing image. Use Set as main to change it."
+                : kind === "auction-sheet"
+                  ? "At least one auction sheet page is required."
+                  : "New photos will be added to the listing; set the main photo from the existing images.")}
           </p>
         </div>
         <span className="shrink-0 text-xs text-zinc-500">

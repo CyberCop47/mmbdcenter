@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
+import { inspectBlob, isOwnedBlobUrl } from "@/lib/blob-storage";
 import { getCurrentUser } from "@/lib/current-user";
+import { deleteUnusedBlobUrls } from "@/lib/delete-unused-blobs";
 import { permanentlyDeleteVehicle } from "@/lib/permanently-delete-vehicle";
 import { prisma } from "@/lib/prisma";
 import { recordVehicleActivity } from "@/lib/vehicle-activity";
@@ -178,7 +180,7 @@ export async function PATCH(
     data.description = values.description.trim();
   }
 
-  for (const field of ["images", "originalImages", "auctionSheets"] as const) {
+  for (const field of ["auctionSheets"] as const) {
     if (!Object.hasOwn(values, field)) continue;
     const paths = values[field];
     const existing = access.vehicle[field];
@@ -197,6 +199,86 @@ export async function PATCH(
     data[field] = paths;
   }
 
+  const hasImages = Object.hasOwn(values, "images");
+  const hasOriginalImages = Object.hasOwn(values, "originalImages");
+  if (hasImages !== hasOriginalImages) {
+    return errorResponse(
+      "images and originalImages must be provided together",
+      400,
+    );
+  }
+  if (hasImages) {
+    const images = values.images;
+    const originalImages = values.originalImages;
+    if (
+      !Array.isArray(images) ||
+      !Array.isArray(originalImages) ||
+      images.length === 0 ||
+      images.length > 20 ||
+      originalImages.length !== images.length ||
+      !images.every((image) => typeof image === "string") ||
+      !originalImages.every((image) => typeof image === "string") ||
+      new Set(images).size !== images.length
+    ) {
+      return errorResponse("Keep between 1 and 20 unique vehicle images", 400);
+    }
+
+    const existingOriginals = new Map(
+      access.vehicle.images.map((image, index) => [
+        image,
+        access.vehicle.originalImages[index] ?? image,
+      ]),
+    );
+    const newMediaUrls = new Set<string>();
+    const validPairs = images.every((image, index) => {
+      const originalImage = originalImages[index];
+      if (typeof image !== "string" || typeof originalImage !== "string") {
+        return false;
+      }
+      if (existingOriginals.get(image) === originalImage) return true;
+      const isOwnedPair =
+        isOwnedBlobUrl(image, access.user.id, "vehicle-media") &&
+        isOwnedBlobUrl(originalImage, access.user.id, "vehicle-media");
+      if (isOwnedPair) {
+        newMediaUrls.add(image);
+        newMediaUrls.add(originalImage);
+      }
+      return isOwnedPair;
+    });
+    if (!validPairs) {
+      return errorResponse(
+        "Vehicle images must be existing photos or uploads from your account",
+        400,
+      );
+    }
+    try {
+      const metadata = await Promise.all(
+        [...newMediaUrls].map((image) =>
+          inspectBlob(image, "vehicle-media", access.user.id),
+        ),
+      );
+      if (
+        metadata.reduce((total, image) => total + image.size, 0) >
+        100 * 1024 * 1024
+      ) {
+        return errorResponse(
+          "New vehicle photos together must be under 100 MB",
+          413,
+        );
+      }
+    } catch (error) {
+      console.error("Could not verify uploaded vehicle images", error);
+      return errorResponse(
+        error instanceof Error
+          ? error.message
+          : "Could not verify uploaded vehicle images",
+        400,
+      );
+    }
+    data.images = images;
+    data.originalImages = originalImages;
+  }
+
   if (Object.keys(data).length === 0) {
     return errorResponse("No valid vehicle fields were provided", 400);
   }
@@ -205,6 +287,9 @@ export async function PATCH(
   }
 
   try {
+    const previouslyReferencedImages = [
+      ...new Set([...access.vehicle.images, ...access.vehicle.originalImages]),
+    ];
     const updated = await prisma.$transaction(async (transaction) => {
       const updatedVehicle = await transaction.vehicle.update({
         where: { uid },
@@ -216,6 +301,7 @@ export async function PATCH(
           model: true,
           ownerId: true,
           images: true,
+          originalImages: true,
           auctionSheets: true,
         },
       });
@@ -232,7 +318,25 @@ export async function PATCH(
       });
       return updatedVehicle;
     });
-    return NextResponse.json({ success: true, vehicle: updated });
+    const retainedImages = new Set([
+      ...updated.images,
+      ...updated.originalImages,
+    ]);
+    const removedImages = previouslyReferencedImages.filter(
+      (image) => !retainedImages.has(image),
+    );
+    let cleanupWarning: string | undefined;
+    try {
+      await deleteUnusedBlobUrls(removedImages);
+    } catch (cleanupError) {
+      console.error("Could not clean up removed vehicle images", cleanupError);
+      cleanupWarning = "Some removed photos could not be deleted from storage.";
+    }
+    return NextResponse.json({
+      success: true,
+      vehicle: updated,
+      ...(cleanupWarning ? { cleanupWarning } : {}),
+    });
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&

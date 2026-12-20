@@ -1,6 +1,6 @@
 "use client";
 
-import { Flag, X } from "lucide-react";
+import { Check, Copy, Flag, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,6 +41,13 @@ export default function VehicleDetailPage({
   const [activePhoto, setActivePhoto] = useState(0);
   const [activeSheet, setActiveSheet] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
+  const vehiclePhotoStripRef = useRef<HTMLDivElement>(null);
+  const photoDragRef = useRef<{
+    startX: number;
+    startScrollLeft: number;
+    didDrag: boolean;
+  } | null>(null);
+  const suppressPhotoClickRef = useRef(false);
   const [contactDialog, setContactDialog] = useState<
     "contact" | "request" | null
   >(null);
@@ -51,6 +58,7 @@ export default function VehicleDetailPage({
   const [reportOpen, setReportOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [phoneCopyStatus, setPhoneCopyStatus] = useState("");
   const [working, setWorking] = useState(false);
   const isOwner = vehicle.ownerId === currentUserId;
   const canManage = isOwner || isAdmin;
@@ -58,6 +66,17 @@ export default function VehicleDetailPage({
   const hasMyPendingSale = pendingSales.some(
     (sale) => sale.requester.id === currentUserId,
   );
+
+  async function copyOwnerPhone() {
+    try {
+      await navigator.clipboard.writeText(vehicle.owner?.phone ?? "");
+      setPhoneCopyStatus("Phone number copied.");
+    } catch {
+      setPhoneCopyStatus(
+        "Could not copy the phone number. Please copy it manually.",
+      );
+    }
+  }
 
   async function sendAction(url: string, method: string, body?: unknown) {
     setWorking(true);
@@ -334,7 +353,7 @@ export default function VehicleDetailPage({
             )}
           </section>
 
-          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+          <section className="min-w-0 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
             <h2 className="mb-3 font-semibold">Vehicle photos</h2>
             <button
               type="button"
@@ -353,30 +372,72 @@ export default function VehicleDetailPage({
               )}
             </button>
             {vehicle.images.length > 1 && (
-              <div className="mt-3 flex gap-2 overflow-x-auto">
-                {vehicle.images.map((image, index) => (
-                  <button
-                    key={image}
-                    type="button"
-                    aria-label={`Show vehicle photo ${index + 1}`}
-                    aria-pressed={activePhoto === index}
-                    onClick={() => setActivePhoto(index)}
-                    className={`size-16 shrink-0 overflow-hidden rounded-lg border ${
-                      activePhoto === index
-                        ? "border-accent"
-                        : "border-zinc-700"
-                    }`}
-                  >
-                    <Image
-                      src={image}
-                      alt=""
-                      width={64}
-                      height={64}
-                      unoptimized
-                      className="size-full object-cover"
-                    />
-                  </button>
-                ))}
+              <div className="mt-3 min-w-0 max-w-full overflow-hidden">
+                <div
+                  ref={vehiclePhotoStripRef}
+                  className="flex w-full max-w-full touch-pan-x cursor-grab select-none gap-2 overflow-x-auto overflow-y-hidden pb-1 active:cursor-grabbing"
+                  onPointerDown={(event) => {
+                    suppressPhotoClickRef.current = false;
+                    if (event.pointerType === "touch" || event.button !== 0)
+                      return;
+                    const strip = event.currentTarget;
+                    photoDragRef.current = {
+                      startX: event.clientX,
+                      startScrollLeft: strip.scrollLeft,
+                      didDrag: false,
+                    };
+                    strip.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={(event) => {
+                    const drag = photoDragRef.current;
+                    if (!drag) return;
+                    const delta = event.clientX - drag.startX;
+                    if (Math.abs(delta) > 4) drag.didDrag = true;
+                    if (drag.didDrag && vehiclePhotoStripRef.current) {
+                      vehiclePhotoStripRef.current.scrollLeft =
+                        drag.startScrollLeft - delta;
+                    }
+                  }}
+                  onPointerUp={() => {
+                    if (photoDragRef.current?.didDrag) {
+                      suppressPhotoClickRef.current = true;
+                    }
+                    photoDragRef.current = null;
+                  }}
+                  onPointerCancel={() => {
+                    photoDragRef.current = null;
+                  }}
+                  onClickCapture={(event) => {
+                    if (!suppressPhotoClickRef.current) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    suppressPhotoClickRef.current = false;
+                  }}
+                >
+                  {vehicle.images.map((image, index) => (
+                    <button
+                      key={image}
+                      type="button"
+                      aria-label={`Show vehicle photo ${index + 1}`}
+                      aria-pressed={activePhoto === index}
+                      onClick={() => setActivePhoto(index)}
+                      className={`size-16 shrink-0 overflow-hidden rounded-lg border ${
+                        activePhoto === index
+                          ? "border-accent"
+                          : "border-zinc-700"
+                      }`}
+                    >
+                      <Image
+                        src={image}
+                        alt=""
+                        width={64}
+                        height={64}
+                        unoptimized
+                        className="size-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </section>
@@ -648,12 +709,49 @@ export default function VehicleDetailPage({
                 <X aria-hidden="true" className="size-5" />
               </button>
             </div>
-            <a
-              href={`tel:${vehicle.owner.phone}`}
-              className="mt-4 block rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-center font-medium text-accent"
-            >
-              {vehicle.owner.phone}
-            </a>
+            <div className="mt-4 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+                Showroom
+              </p>
+              <p className="mt-1 font-medium text-zinc-100">
+                {vehicle.showroom}
+              </p>
+            </div>
+            <div className="mt-3 flex items-center rounded-xl border border-zinc-700 bg-zinc-900">
+              <a
+                href={`tel:${vehicle.owner.phone}`}
+                className="min-w-0 flex-1 truncate px-4 py-3 font-medium text-accent"
+              >
+                {vehicle.owner.phone}
+              </a>
+              <button
+                type="button"
+                onClick={() => void copyOwnerPhone()}
+                aria-label="Copy phone number"
+                title="Copy phone number"
+                className="mr-2 rounded-lg p-2 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                {phoneCopyStatus === "Phone number copied." ? (
+                  <Check
+                    aria-hidden="true"
+                    className="size-4 text-emerald-400"
+                  />
+                ) : (
+                  <Copy aria-hidden="true" className="size-4" />
+                )}
+              </button>
+            </div>
+            {phoneCopyStatus && (
+              <output
+                className={`mt-2 block text-xs ${
+                  phoneCopyStatus === "Phone number copied."
+                    ? "text-emerald-400"
+                    : "text-red-300"
+                }`}
+              >
+                {phoneCopyStatus}
+              </output>
+            )}
             {contactDialog === "request" && (
               <>
                 {error && (

@@ -537,23 +537,68 @@ function VehicleForm({
 
 function EditVehicleForm({
   vehicle,
+  userId,
   onClose,
   onSaved,
 }: {
   vehicle: VehicleListing;
+  userId: number;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (cleanupWarning?: string) => void;
 }) {
   const [images, setImages] = useState(vehicle.images);
+  const [newImages, setNewImages] = useState<VehicleImageSelection[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
+    if (images.length + newImages.length === 0) {
+      setError("Keep at least one vehicle photo.");
+      return;
+    }
+    if (images.length + newImages.length > 20) {
+      setError("A vehicle can have at most 20 photos.");
+      return;
+    }
+
     const formData = new FormData(event.currentTarget);
     setSaving(true);
     setError("");
+    const uploadedUrls: string[] = [];
     try {
+      const newDisplayImages: string[] = [];
+      const newOriginalImages: string[] = [];
+      for (const image of newImages) {
+        if (image.croppedFile) {
+          const displayUrl = await uploadBlobFile(
+            image.croppedFile,
+            userId,
+            "vehicle-media",
+          );
+          uploadedUrls.push(displayUrl);
+          newDisplayImages.push(displayUrl);
+
+          const originalUrl = await uploadBlobFile(
+            image.originalFile,
+            userId,
+            "vehicle-media",
+          );
+          uploadedUrls.push(originalUrl);
+          newOriginalImages.push(originalUrl);
+        } else {
+          const url = await uploadBlobFile(
+            image.originalFile,
+            userId,
+            "vehicle-media",
+          );
+          uploadedUrls.push(url);
+          newDisplayImages.push(url);
+          newOriginalImages.push(url);
+        }
+      }
+
       const response = await fetch(`/api/vehicles/${vehicle.uid}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -572,11 +617,14 @@ function EditVehicleForm({
           isPublic: formData.get("isPublic") === "true",
           description: String(formData.get("description") ?? ""),
           showroom: String(formData.get("showroom") ?? ""),
-          images,
-          originalImages: images.map(
-            (image) =>
-              vehicle.originalImages[vehicle.images.indexOf(image)] ?? image,
-          ),
+          images: [...images, ...newDisplayImages],
+          originalImages: [
+            ...images.map(
+              (image) =>
+                vehicle.originalImages[vehicle.images.indexOf(image)] ?? image,
+            ),
+            ...newOriginalImages,
+          ],
         }),
       });
       const result: unknown = await response.json();
@@ -585,12 +633,30 @@ function EditVehicleForm({
           isRecord(result) && typeof result.error === "string"
             ? result.error
             : "Could not update vehicle.";
-        setError(message);
-        return;
+        throw new Error(message);
       }
-      onSaved();
-    } catch {
-      setError("Could not reach the server. Please try again.");
+      uploadedUrls.length = 0;
+      onSaved(
+        isRecord(result) && typeof result.cleanupWarning === "string"
+          ? result.cleanupWarning
+          : undefined,
+      );
+    } catch (submitError) {
+      if (uploadedUrls.length > 0) {
+        try {
+          await deleteUploadedBlobs(uploadedUrls);
+        } catch (cleanupError) {
+          console.error(
+            "Could not clean up vehicle edit uploads",
+            cleanupError,
+          );
+        }
+      }
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "Could not update vehicle.",
+      );
     } finally {
       setSaving(false);
     }
@@ -617,6 +683,7 @@ function EditVehicleForm({
         type="button"
         aria-label="Close vehicle editor"
         onClick={onClose}
+        disabled={saving}
         className="absolute inset-0 size-full"
       />
       <form
@@ -697,49 +764,80 @@ function EditVehicleForm({
             className={inputClass}
           />
         </label>
-        {images.length > 0 && (
+        <div className="space-y-3">
           <div className="flex gap-2 overflow-x-auto">
             {images.map((image, index) => (
-              <button
+              <div
                 key={image}
-                type="button"
-                aria-pressed={index === 0}
-                aria-label={
-                  index === 0
-                    ? "Main image"
-                    : `Set vehicle image ${index + 1} as main image`
-                }
-                title={index === 0 ? "Main image" : "Set as main image"}
-                onClick={() =>
-                  setImages((current) => [
-                    image,
-                    ...current.filter((entry) => entry !== image),
-                  ])
-                }
                 className={`relative size-20 shrink-0 overflow-hidden rounded-lg border ${
                   index === 0 ? "border-accent" : "border-zinc-700"
                 }`}
               >
-                <Image
-                  src={image}
-                  alt={`Vehicle image ${index + 1}`}
-                  width={80}
-                  height={80}
-                  unoptimized
-                  className="size-full object-cover"
-                />
-                <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/75 py-1 text-[10px] text-white">
-                  <Star
-                    aria-hidden="true"
-                    className="size-3"
-                    fill={index === 0 ? "currentColor" : "none"}
+                <button
+                  type="button"
+                  aria-pressed={index === 0}
+                  aria-label={
+                    index === 0
+                      ? "Main image"
+                      : `Set vehicle image ${index + 1} as main image`
+                  }
+                  title={index === 0 ? "Main image" : "Set as main image"}
+                  onClick={() =>
+                    setImages((current) => [
+                      image,
+                      ...current.filter((entry) => entry !== image),
+                    ])
+                  }
+                  className="size-full"
+                >
+                  <Image
+                    src={image}
+                    alt={`Vehicle image ${index + 1}`}
+                    width={80}
+                    height={80}
+                    unoptimized
+                    className="size-full object-cover"
                   />
-                  {index === 0 ? "Main" : "Set main"}
-                </span>
-              </button>
+                  <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/75 py-1 text-[10px] text-white">
+                    <Star
+                      aria-hidden="true"
+                      className="size-3"
+                      fill={index === 0 ? "currentColor" : "none"}
+                    />
+                    {index === 0 ? "Main" : "Set main"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove vehicle image ${index + 1}`}
+                  title="Remove photo"
+                  onClick={() =>
+                    setImages((current) =>
+                      current.filter((entry) => entry !== image),
+                    )
+                  }
+                  className="absolute right-1 top-1 rounded-full bg-black/80 p-1 text-white transition hover:bg-red-700"
+                >
+                  <X aria-hidden="true" className="size-3.5" />
+                </button>
+              </div>
             ))}
           </div>
-        )}
+          {images.length < 20 ? (
+            <VehicleImageUpload
+              kind="vehicle-addition"
+              label="Add vehicle photos"
+              description="New photos will be added to the listing. Use the existing thumbnails above to change the main photo."
+              images={newImages}
+              onChange={setNewImages}
+              maxImages={20 - images.length}
+            />
+          ) : (
+            <p className="text-xs text-zinc-500">
+              This vehicle has reached the 20-photo limit.
+            </p>
+          )}
+        </div>
         {error && (
           <DismissibleNotice
             role="alert"
@@ -1072,10 +1170,15 @@ export default function VehicleManagementPanel({
       {editingVehicle && (
         <EditVehicleForm
           vehicle={editingVehicle}
+          userId={userId}
           onClose={() => setEditingVehicle(null)}
-          onSaved={() => {
+          onSaved={(cleanupWarning) => {
             setEditingVehicle(null);
-            setSuccessMessage("Vehicle updated.");
+            setSuccessMessage(
+              cleanupWarning
+                ? `Vehicle updated. ${cleanupWarning}`
+                : "Vehicle updated.",
+            );
             router.refresh();
           }}
         />
