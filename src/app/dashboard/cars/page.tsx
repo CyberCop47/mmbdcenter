@@ -97,6 +97,7 @@ async function ManageCarsContent() {
       initialVehicles={listedVehicles}
       showrooms={showrooms}
       isAdmin={user.role === "ADMIN"}
+      userId={user.id}
     />
   );
 }

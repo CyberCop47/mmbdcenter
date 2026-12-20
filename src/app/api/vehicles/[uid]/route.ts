@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { getCurrentUser } from "@/lib/current-user";
+import { permanentlyDeleteVehicle } from "@/lib/permanently-delete-vehicle";
 import { prisma } from "@/lib/prisma";
 import { recordVehicleActivity } from "@/lib/vehicle-activity";
 
@@ -63,6 +64,10 @@ async function getAuthorizedVehicle(uid: string) {
       images: true,
       originalImages: true,
       auctionSheets: true,
+      auctionSheetOriginals: true,
+      reports: {
+        select: { reporterId: true, proofFiles: true },
+      },
       isSold: true,
       isRemoved: true,
     },
@@ -252,21 +257,20 @@ export async function DELETE(
   if ("response" in access) return access.response;
 
   try {
-    await prisma.$transaction(async (transaction) => {
-      await recordVehicleActivity(transaction, {
-        type: "VEHICLE_DELETED",
-        title: "Vehicle deleted",
-        message: "Vehicle was permanently deleted from the inventory.",
-        actorId: access.user.id,
-        actorName: access.user.name?.trim() || access.user.phone,
-        ownerId: access.vehicle.ownerId,
-        vehicleId: access.vehicle.id,
-        vehicleUid: access.vehicle.uid,
-        vehicleName: `${access.vehicle.brand} ${access.vehicle.model}`,
-      });
-      await transaction.vehicle.delete({ where: { uid } });
+    const result = await permanentlyDeleteVehicle(uid);
+    if (!result.deleted) {
+      return errorResponse("Vehicle no longer exists", 404);
+    }
+    return NextResponse.json({
+      success: true,
+      permanentlyDeleted: true,
+      ...(result.cleanupWarning
+        ? {
+            cleanupWarning:
+              "Vehicle deleted, but some stored images could not be removed.",
+          }
+        : {}),
     });
-    return NextResponse.json({ success: true, permanentlyDeleted: true });
   } catch (error) {
     console.error("Could not permanently delete vehicle", error);
     return errorResponse("Could not permanently delete vehicle", 500);

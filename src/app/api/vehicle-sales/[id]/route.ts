@@ -59,7 +59,9 @@ export async function PATCH(
         const sale = await transaction.vehicleSale.findUnique({
           where: { id },
           include: {
-            vehicle: true,
+            vehicle: {
+              include: { reports: { select: { status: true } } },
+            },
             requester: { select: { id: true, name: true, phone: true } },
           },
         });
@@ -78,13 +80,26 @@ export async function PATCH(
         }
 
         if (decision === "CONFIRMED") {
+          if (
+            sale.vehicle.reports.some((report) => report.status === "PENDING")
+          ) {
+            return {
+              error:
+                "This vehicle cannot be sold while a report is under review",
+              status: 409,
+            };
+          }
           const vehicleUpdate = await transaction.vehicle.updateMany({
             where: {
               id: sale.vehicleId,
               isSold: false,
               isRemoved: false,
             },
-            data: { isSold: true, soldById: sale.requesterId },
+            data: {
+              isSold: true,
+              soldAt: new Date(),
+              soldById: sale.requesterId,
+            },
           });
           if (vehicleUpdate.count !== 1) {
             return {

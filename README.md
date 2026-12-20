@@ -34,3 +34,15 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+### Migrate existing uploads to Vercel Blob
+
+Configure `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN` for the private store, and `BLOB_READ_WRITE_TOKEN_PUBLIC` for the public store in the local environment, then run `npm run migrate:blob` before deploying. The migration uploads existing vehicle images and report evidence, verifies their Blob responses, and updates the database only after verification succeeds.
+
+Vehicle media uses the public store. Report evidence uses the private store and is served only to authorized users through the app's authenticated report-file route.
+
+### Sold-vehicle retention
+
+The database stores `soldAt` when a vehicle is marked sold and clears it when the vehicle is relisted. Sold vehicles become eligible for permanent deletion after seven days. The authenticated endpoint `GET /api/cron/prune-sold-vehicles` performs the cleanup when called with `Authorization: Bearer $CRON_SECRET`. Configure `CRON_SECRET` on the app and have the VPS scheduler call this endpoint (for example, every minute). No Vercel Cron schedule is configured; automatic cleanup will not run until a scheduler calls the endpoint.
+
+Vehicles hidden for review (`isRemoved`) or with a pending report are not automatically deleted. After a report is resolved, a sold vehicle is eligible if its original `soldAt` is already at least seven days old. Manual deletion is immediate and leaves only a minimal audit summary with the brand, model, chassis number, owner phone, and showroom.

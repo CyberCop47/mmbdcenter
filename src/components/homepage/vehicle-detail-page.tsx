@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import VehicleShareButton from "@/components/homepage/vehicle-share-button";
 import { usePriceVisibility } from "@/components/universal/price-visibility-provider";
+import { deleteUploadedBlobs, uploadBlobFile } from "@/lib/client-blob-upload";
 import type { VehicleListing } from "@/lib/vehicle";
 
 const currency = new Intl.NumberFormat("en-BD", {
@@ -21,12 +22,14 @@ export default function VehicleDetailPage({
   serialNumber,
   currentUserId,
   isAdmin,
+  hasPendingReport,
   pendingSales,
 }: {
   vehicle: VehicleListing;
   serialNumber: number | null;
   currentUserId: number;
   isAdmin: boolean;
+  hasPendingReport: boolean;
   pendingSales: {
     id: number;
     requester: { id: number; name: string | null; phone: string };
@@ -63,16 +66,8 @@ export default function VehicleDetailPage({
     try {
       const response = await fetch(url, {
         method,
-        headers:
-          body && !(body instanceof FormData)
-            ? { "Content-Type": "application/json" }
-            : undefined,
-        body:
-          body instanceof FormData
-            ? body
-            : body
-              ? JSON.stringify(body)
-              : undefined,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
       });
       const result: unknown = await response.json();
       if (!response.ok) {
@@ -98,16 +93,49 @@ export default function VehicleDetailPage({
 
   async function reportVehicle(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData();
-    formData.set("title", reportTitle);
-    formData.set("description", reportDescription);
-    for (const file of reportFiles) formData.append("proofFiles", file);
-    const success = await sendAction(
-      `/api/vehicles/${vehicle.uid}/reports`,
-      "POST",
-      formData,
-    );
-    if (success) {
+    if (working) return;
+    setWorking(true);
+    setError("");
+    setMessage("");
+    const uploadedUrls: string[] = [];
+    try {
+      for (const file of reportFiles) {
+        uploadedUrls.push(
+          await uploadBlobFile(file, currentUserId, "report-evidence"),
+        );
+      }
+      const response = await fetch(`/api/vehicles/${vehicle.uid}/reports`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: reportTitle,
+          description: reportDescription,
+          proofFiles: uploadedUrls,
+        }),
+      });
+      let result: unknown;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("The server returned an invalid response.");
+      }
+      if (
+        !response.ok ||
+        typeof result !== "object" ||
+        result === null ||
+        !("success" in result) ||
+        result.success !== true
+      ) {
+        const detail =
+          typeof result === "object" &&
+          result !== null &&
+          "error" in result &&
+          typeof result.error === "string"
+            ? result.error
+            : "Could not submit the report.";
+        throw new Error(detail);
+      }
+
       setReportTitle("");
       setReportDescription("");
       setReportFiles([]);
@@ -116,6 +144,25 @@ export default function VehicleDetailPage({
       setMessage(
         "Report submitted. The listing is hidden while it is reviewed.",
       );
+      router.refresh();
+    } catch (submitError) {
+      if (uploadedUrls.length > 0) {
+        try {
+          await deleteUploadedBlobs(uploadedUrls);
+        } catch (cleanupError) {
+          console.error(
+            "Could not clean up report evidence uploads",
+            cleanupError,
+          );
+        }
+      }
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "Could not submit the report.",
+      );
+    } finally {
+      setWorking(false);
     }
   }
 
@@ -362,7 +409,13 @@ export default function VehicleDetailPage({
                 </p>
               </div>
             )}
-            {!vehicle.isSold &&
+            {hasPendingReport && !vehicle.isSold && !vehicle.isRemoved && (
+              <p className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
+                Sale actions are paused while this vehicle report is reviewed.
+              </p>
+            )}
+            {!hasPendingReport &&
+              !vehicle.isSold &&
               !vehicle.isRemoved &&
               (isOwner && hasPendingSales ? (
                 <p className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
@@ -417,7 +470,7 @@ export default function VehicleDetailPage({
                     <div className="mt-2 flex gap-2">
                       <button
                         type="button"
-                        disabled={working}
+                        disabled={working || hasPendingReport}
                         onClick={() => void answerSale(sale.id, "CONFIRMED")}
                         className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-zinc-950"
                       >

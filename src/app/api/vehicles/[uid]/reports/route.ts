@@ -1,32 +1,14 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
+import { inspectBlob, isOwnedBlobUrl } from "@/lib/blob-storage";
 import { getCurrentUser } from "@/lib/current-user";
-import { getImageExtension } from "@/lib/image-format";
 import { prisma } from "@/lib/prisma";
 import { recordVehicleActivity } from "@/lib/vehicle-activity";
 
 const MAX_PROOF_FILES = 5;
-const MAX_PROOF_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_PROOF_TOTAL_SIZE = 40 * 1024 * 1024;
-
-class InvalidProofFileError extends Error {}
 
 function errorResponse(error: string, status: number) {
   return NextResponse.json({ error }, { status });
-}
-
-async function removeUploadedFiles(filePaths: string[]) {
-  await Promise.all(
-    filePaths.map(async (filePath) => {
-      try {
-        await unlink(filePath);
-      } catch (error) {
-        console.error("Could not remove an unused report attachment", error);
-      }
-    }),
-  );
 }
 
 export async function POST(
@@ -69,25 +51,25 @@ export async function POST(
     return errorResponse("You cannot report your own vehicle", 409);
   }
 
-  const contentLength = Number(request.headers.get("content-length"));
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return errorResponse("Request must contain valid JSON", 400);
+  }
   if (
-    Number.isFinite(contentLength) &&
-    contentLength > MAX_PROOF_TOTAL_SIZE + 64_000
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
   ) {
-    return errorResponse(
-      "Report attachments exceed the 40 MB upload limit",
-      413,
-    );
+    return errorResponse("Invalid report", 400);
   }
 
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
-    return errorResponse("Request must contain valid form data", 400);
-  }
-  const title = String(formData.get("title") ?? "").trim();
-  const description = String(formData.get("description") ?? "").trim();
+  const values = payload as Record<string, unknown>;
+  const title = typeof values.title === "string" ? values.title.trim() : "";
+  const description =
+    typeof values.description === "string" ? values.description.trim() : "";
+  const proofFiles = values.proofFiles;
   if (title.length < 3 || title.length > 120) {
     return errorResponse(
       "Report title must be between 3 and 120 characters",
@@ -100,32 +82,41 @@ export async function POST(
       400,
     );
   }
-
-  const proofEntries = formData.getAll("proofFiles");
-  if (proofEntries.some((entry) => !(entry instanceof File))) {
-    return errorResponse("Report attachments must be image or PDF files", 400);
-  }
-  const proofFiles = proofEntries.filter(
-    (entry): entry is File =>
-      entry instanceof File && (entry.name !== "" || entry.size > 0),
-  );
-  if (proofFiles.length > MAX_PROOF_FILES) {
-    return errorResponse("Upload no more than 5 proof files", 400);
+  if (
+    !Array.isArray(proofFiles) ||
+    !proofFiles.every((file) => typeof file === "string") ||
+    proofFiles.length > MAX_PROOF_FILES
+  ) {
+    return errorResponse("Upload no more than 5 image or PDF proof files", 400);
   }
   if (
-    proofFiles.some(
-      (file) => file.size < 1 || file.size > MAX_PROOF_FILE_SIZE,
-    ) ||
-    proofFiles.reduce((total, file) => total + file.size, 0) >
-      MAX_PROOF_TOTAL_SIZE
+    !proofFiles.every((url) => isOwnedBlobUrl(url, user.id, "report-evidence"))
   ) {
+    return errorResponse("Proof files must be uploaded to your account", 400);
+  }
+
+  let totalSize = 0;
+  try {
+    const metadata = await Promise.all(
+      [...new Set(proofFiles)].map((url) =>
+        inspectBlob(url, "report-evidence", user.id),
+      ),
+    );
+    totalSize = metadata.reduce((sum, file) => sum + file.size, 0);
+  } catch (error) {
+    console.error("Could not verify uploaded report evidence", error);
     return errorResponse(
-      "Each proof file must be 10 MB or smaller and all files together under 40 MB",
+      error instanceof Error ? error.message : "Could not verify proof files",
+      400,
+    );
+  }
+  if (totalSize > MAX_PROOF_TOTAL_SIZE) {
+    return errorResponse(
+      "All report proof files together must be under 40 MB",
       413,
     );
   }
 
-  let writtenFiles: string[] = [];
   try {
     const pending = await prisma.vehicleReport.findFirst({
       where: { vehicleId: vehicle.id, reporterId: user.id, status: "PENDING" },
@@ -138,28 +129,6 @@ export async function POST(
       );
     }
 
-    const uploadDirectory = path.join(
-      process.cwd(),
-      "private_uploads",
-      "reports",
-    );
-    writtenFiles = [];
-    await mkdir(uploadDirectory, { recursive: true });
-    const proofPaths: string[] = [];
-    for (const file of proofFiles) {
-      const bytes = Buffer.from(await file.arrayBuffer());
-      const extension =
-        getImageExtension(bytes) ??
-        (bytes.subarray(0, 5).toString("ascii") === "%PDF-" ? "pdf" : null);
-      if (!extension) throw new InvalidProofFileError();
-
-      const filename = `${randomUUID()}.${extension}`;
-      const filePath = path.join(uploadDirectory, filename);
-      await writeFile(filePath, bytes, { flag: "wx" });
-      writtenFiles.push(filePath);
-      proofPaths.push(filename);
-    }
-
     await prisma.$transaction(async (transaction) => {
       await transaction.vehicleReport.create({
         data: {
@@ -167,7 +136,7 @@ export async function POST(
           reporterId: user.id,
           title,
           description,
-          proofFiles: proofPaths,
+          proofFiles,
         },
       });
       await recordVehicleActivity(transaction, {
@@ -199,10 +168,6 @@ export async function POST(
     });
     return NextResponse.json({ success: true });
   } catch (error) {
-    await removeUploadedFiles(writtenFiles);
-    if (error instanceof InvalidProofFileError) {
-      return errorResponse("Proof files must be valid image or PDF files", 400);
-    }
     console.error("Could not submit vehicle report", error);
     return errorResponse("Could not submit vehicle report", 500);
   }

@@ -79,7 +79,7 @@ export async function POST(
     const result = await prisma.$transaction(async (transaction) => {
       const updated = await transaction.vehicle.updateMany({
         where: { id: vehicle.id, isSold: true, isRemoved: false },
-        data: { isSold: false, soldById: null },
+        data: { isSold: false, soldAt: null, soldById: null },
       });
       if (updated.count !== 1) return updated;
       await recordVehicleActivity(transaction, {

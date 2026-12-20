@@ -119,6 +119,7 @@ model Vehicle {
   ownerId               Int?
   soldById              Int?
   isSold                Boolean             @default(false)
+  soldAt                DateTime?           @db.Timestamptz(3)
   isRemoved             Boolean             @default(false)
   isPublic              Boolean             @default(true)
   owner                 User?               @relation(fields: [ownerId], references: [id], onDelete: SetNull)
@@ -132,6 +133,7 @@ model Vehicle {
 
   @@index([ownerId])
   @@index([soldById])
+  @@index([isSold, soldAt])
   @@index([brand, model])
   @@index([price])
   @@index([mileage])

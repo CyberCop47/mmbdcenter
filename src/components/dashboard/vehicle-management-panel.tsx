@@ -21,6 +21,7 @@ import { useMemo, useRef, useState } from "react";
 import type { VehicleImageSelection } from "@/components/dashboard/vehicle-image-upload";
 import VehicleImageUpload from "@/components/dashboard/vehicle-image-upload";
 import VehicleList from "@/components/homepage/vehicle-list";
+import { deleteUploadedBlobs, uploadBlobFile } from "@/lib/client-blob-upload";
 import type { VehicleListing } from "@/lib/vehicle";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,10 +97,12 @@ function isVehicleListing(value: unknown): value is VehicleListing {
 }
 
 function VehicleForm({
+  userId,
   onClose,
   onCreated,
   onDuplicate,
 }: {
+  userId: number;
   onClose: () => void;
   onCreated: () => void;
   onDuplicate: (vehicle: VehicleListing, message: string) => void;
@@ -142,31 +145,56 @@ function VehicleForm({
       return;
     }
 
-    formData.delete("images");
-    formData.delete("originalImages");
-    formData.delete("auctionSheets");
-    formData.delete("auctionSheetOriginals");
-    for (const [index, image] of selectedImages.entries()) {
-      formData.append("images", image.croppedFile ?? image.originalFile);
-      if (image.croppedFile) {
-        formData.append("originalImages", image.originalFile);
-        formData.append("originalImageIndexes", String(index));
-      }
-    }
-    for (const [index, image] of selectedAuctionSheets.entries()) {
-      formData.append("auctionSheets", image.croppedFile ?? image.originalFile);
-      if (image.croppedFile) {
-        formData.append("auctionSheetOriginals", image.originalFile);
-        formData.append("auctionSheetOriginalIndexes", String(index));
-      }
-    }
-
     setSaving(true);
     setError(null);
+    const uploadedUrls: string[] = [];
     try {
+      const uploadSelection = async (selection: VehicleImageSelection[]) => {
+        const displayUrls: string[] = [];
+        const originalUrls: string[] = [];
+        for (const image of selection) {
+          if (image.croppedFile) {
+            const displayUrl = await uploadBlobFile(
+              image.croppedFile,
+              userId,
+              "vehicle-media",
+            );
+            uploadedUrls.push(displayUrl);
+            displayUrls.push(displayUrl);
+            const originalUrl = await uploadBlobFile(
+              image.originalFile,
+              userId,
+              "vehicle-media",
+            );
+            uploadedUrls.push(originalUrl);
+            originalUrls.push(originalUrl);
+          } else {
+            const url = await uploadBlobFile(
+              image.originalFile,
+              userId,
+              "vehicle-media",
+            );
+            uploadedUrls.push(url);
+            displayUrls.push(url);
+            originalUrls.push(url);
+          }
+        }
+        return { displayUrls, originalUrls };
+      };
+
+      const vehicleImages = await uploadSelection(selectedImages);
+      const auctionSheetImages = await uploadSelection(selectedAuctionSheets);
+      const fields = Object.fromEntries(formData.entries());
       const response = await fetch("/api/vehicles", {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...fields,
+          images: vehicleImages.displayUrls,
+          originalImages: vehicleImages.originalUrls,
+          auctionSheets: auctionSheetImages.displayUrls,
+          auctionSheetOriginals: auctionSheetImages.originalUrls,
+        }),
       });
 
       let payload: unknown;
@@ -184,6 +212,15 @@ function VehicleForm({
         response.status === 409 &&
         isVehicleListing(payload.existingVehicle)
       ) {
+        try {
+          await deleteUploadedBlobs(uploadedUrls);
+          uploadedUrls.length = 0;
+        } catch (cleanupError) {
+          console.error(
+            "Could not clean up duplicate vehicle uploads",
+            cleanupError,
+          );
+        }
         onDuplicate(
           payload.existingVehicle,
           typeof payload.error === "string"
@@ -208,6 +245,16 @@ function VehicleForm({
       form.reset();
       onCreated();
     } catch (submitError) {
+      if (uploadedUrls.length > 0) {
+        try {
+          await deleteUploadedBlobs(uploadedUrls);
+        } catch (cleanupError) {
+          console.error(
+            "Could not clean up vehicle media uploads",
+            cleanupError,
+          );
+        }
+      }
       setError(
         submitError instanceof Error
           ? submitError.message
@@ -728,10 +775,12 @@ export default function VehicleManagementPanel({
   initialVehicles,
   showrooms,
   isAdmin,
+  userId,
 }: {
   initialVehicles: VehicleListing[];
   showrooms: string[];
   isAdmin: boolean;
+  userId: number;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -792,10 +841,15 @@ export default function VehicleManagementPanel({
         return;
       }
       setDeletingVehicle(null);
+      const cleanupWarning =
+        isRecord(result) && typeof result.cleanupWarning === "string"
+          ? result.cleanupWarning
+          : null;
       setSuccessMessage(
-        isRecord(result) && result.permanentlyDeleted === true
-          ? "Vehicle permanently deleted."
-          : "Vehicle deleted.",
+        cleanupWarning ??
+          (isRecord(result) && result.permanentlyDeleted === true
+            ? "Vehicle permanently deleted."
+            : "Vehicle deleted."),
       );
       router.refresh();
     } catch {
@@ -1005,6 +1059,7 @@ export default function VehicleManagementPanel({
 
       {isAdding && (
         <VehicleForm
+          userId={userId}
           onClose={() => setIsAdding(false)}
           onCreated={handleCreated}
           onDuplicate={(vehicle, message) => {

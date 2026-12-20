@@ -98,6 +98,7 @@ async function VehicleDetailContent({
         serialNumber={serialNumber}
         currentUserId={user.id}
         isAdmin={user.role === "ADMIN"}
+        hasPendingReport={vehicle.reports.length > 0}
         pendingSales={saleRequests.map((sale) => ({
           id: sale.id,
           requester: sale.requester,

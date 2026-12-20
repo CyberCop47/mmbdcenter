@@ -18,8 +18,8 @@ type Report = {
   };
 };
 
-function proofUrl(filename: string) {
-  return `/api/reports/files/${encodeURIComponent(filename)}`;
+function proofUrl(reportId: number, index: number) {
+  return `/api/reports/files/${reportId}/${index}`;
 }
 
 export default function MyReportsPanel() {
@@ -163,7 +163,7 @@ export default function MyReportsPanel() {
                   {report.proofFiles.map((file, index) => (
                     <a
                       key={file}
-                      href={proofUrl(file)}
+                      href={proofUrl(report.id, index)}
                       target="_blank"
                       rel="noreferrer"
                       className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-accent hover:border-accent/60"

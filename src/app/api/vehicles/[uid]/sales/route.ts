@@ -29,6 +29,10 @@ export async function POST(
       isRemoved: true,
       brand: true,
       model: true,
+      reports: {
+        where: { status: "PENDING" },
+        select: { id: true },
+      },
     },
   });
   if (
@@ -46,6 +50,12 @@ export async function POST(
   ) {
     return errorResponse("Vehicle not found", 404);
   }
+  if (vehicle.reports.length > 0) {
+    return errorResponse(
+      "This vehicle cannot be sold while a report is under review",
+      409,
+    );
+  }
   const ownerId = vehicle.ownerId;
 
   try {
@@ -53,7 +63,14 @@ export async function POST(
       async (transaction) => {
         const currentVehicle = await transaction.vehicle.findUnique({
           where: { id: vehicle.id },
-          select: { isSold: true, isRemoved: true },
+          select: {
+            isSold: true,
+            isRemoved: true,
+            reports: {
+              where: { status: "PENDING" },
+              select: { id: true },
+            },
+          },
         });
         if (
           !currentVehicle ||
@@ -63,6 +80,13 @@ export async function POST(
           return {
             kind: "error" as const,
             error: "This vehicle is no longer available",
+            status: 409,
+          };
+        }
+        if (currentVehicle.reports.length > 0) {
+          return {
+            kind: "error" as const,
+            error: "This vehicle cannot be sold while a report is under review",
             status: 409,
           };
         }
@@ -97,9 +121,10 @@ export async function POST(
             };
           }
 
+          const soldAt = new Date();
           await transaction.vehicle.update({
             where: { id: vehicle.id },
-            data: { isSold: true, soldById: user.id },
+            data: { isSold: true, soldAt, soldById: user.id },
           });
           await transaction.vehicleSale.create({
             data: {

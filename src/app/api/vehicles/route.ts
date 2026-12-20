@@ -1,20 +1,14 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
+import { inspectBlob, isOwnedBlobUrl } from "@/lib/blob-storage";
 import { getCurrentUser } from "@/lib/current-user";
-import { getImageExtension } from "@/lib/image-format";
 import { prisma } from "@/lib/prisma";
 import type { VehicleListing } from "@/lib/vehicle";
 import { recordVehicleActivity } from "@/lib/vehicle-activity";
 
 const MAX_VEHICLE_IMAGES = 20;
 const MAX_AUCTION_SHEETS = 10;
-const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 const MAX_TOTAL_SIZE = 100 * 1024 * 1024;
-
-class InvalidVehicleImageError extends Error {}
 
 function errorResponse(error: string, status: number) {
   return NextResponse.json(
@@ -29,34 +23,6 @@ function isIntegerInRange(value: string, min: number, max: number) {
   return Number.isSafeInteger(parsed) && parsed >= min && parsed <= max
     ? parsed
     : null;
-}
-
-function getImageIndexes(
-  formData: FormData,
-  fieldName: string,
-  fileCount: number,
-  imageCount: number,
-) {
-  const entries = formData.getAll(fieldName);
-  if (entries.length !== fileCount) return null;
-
-  const indexes: number[] = [];
-  const seen = new Set<number>();
-  for (const entry of entries) {
-    if (typeof entry !== "string" || !/^\d+$/.test(entry)) return null;
-    const index = Number(entry);
-    if (
-      !Number.isSafeInteger(index) ||
-      index < 0 ||
-      index >= imageCount ||
-      seen.has(index)
-    ) {
-      return null;
-    }
-    indexes.push(index);
-    seen.add(index);
-  }
-  return indexes;
 }
 
 function toListing(vehicle: {
@@ -114,40 +80,6 @@ function toListing(vehicle: {
   };
 }
 
-async function saveImageFiles(
-  files: File[],
-  uploadDirectory: string,
-  writtenFiles: string[],
-) {
-  const imagePaths: string[] = [];
-
-  for (const file of files) {
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const extension = getImageExtension(bytes);
-    if (!extension) throw new InvalidVehicleImageError();
-
-    const filename = `${randomUUID()}.${extension}`;
-    const filePath = path.join(uploadDirectory, filename);
-    await writeFile(filePath, bytes, { flag: "wx" });
-    writtenFiles.push(filePath);
-    imagePaths.push(`/uploads/vehicles/${filename}`);
-  }
-
-  return imagePaths;
-}
-
-async function removeUploadedFiles(filePaths: string[]) {
-  await Promise.all(
-    filePaths.map(async (filePath) => {
-      try {
-        await unlink(filePath);
-      } catch (error) {
-        console.error("Could not remove an unused vehicle image", error);
-      }
-    }),
-  );
-}
-
 async function findChassisConflict(chassisNumber: string) {
   const vehicle = await prisma.vehicle.findFirst({
     where: { chassisNumber: { equals: chassisNumber, mode: "insensitive" } },
@@ -182,50 +114,44 @@ export async function POST(request: Request) {
     );
   }
 
-  const contentLength = Number(request.headers.get("content-length"));
-  if (
-    Number.isFinite(contentLength) &&
-    contentLength > MAX_TOTAL_SIZE + 64_000
-  ) {
-    return errorResponse("Vehicle images exceed the 100 MB upload limit", 413);
-  }
-
-  let formData: FormData;
+  let payload: unknown;
   try {
-    formData = await request.formData();
+    payload = await request.json();
   } catch {
-    return errorResponse("Request must contain valid form data", 400);
+    return errorResponse("Request must contain valid JSON", 400);
   }
 
-  const brand = String(formData.get("brand") ?? "").trim();
-  const model = String(formData.get("model") ?? "").trim();
-  const color = String(formData.get("color") ?? "").trim();
-  const auctionGrade = String(formData.get("auctionGrade") ?? "").trim();
-  const chassisNumber = String(formData.get("chassisNumber") ?? "")
-    .trim()
-    .toUpperCase();
+  if (typeof payload !== "object" || payload === null) {
+    return errorResponse("Request must contain vehicle details", 400);
+  }
+  const values = payload as Record<string, unknown>;
+  const getText = (key: string) => {
+    const value = values[key];
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const getUrls = (key: string) => {
+    const value = values[key];
+    return Array.isArray(value) &&
+      value.every((entry) => typeof entry === "string" && entry.length <= 2048)
+      ? value
+      : null;
+  };
+
+  const brand = getText("brand");
+  const model = getText("model");
+  const color = getText("color");
+  const auctionGrade = getText("auctionGrade");
+  const chassisNumber = getText("chassisNumber").trim().toUpperCase();
   const showroom = user.dealership.trim();
   const year = isIntegerInRange(
-    String(formData.get("year") ?? ""),
+    getText("year"),
     1950,
     new Date().getFullYear() + 1,
   );
-  const engineCc = isIntegerInRange(
-    String(formData.get("engineCc") ?? ""),
-    0,
-    20_000,
-  );
-  const price = isIntegerInRange(
-    String(formData.get("price") ?? ""),
-    1,
-    2_000_000_000,
-  );
-  const mileage = isIntegerInRange(
-    String(formData.get("mileage") ?? ""),
-    0,
-    2_000_000,
-  );
-  const mode = String(formData.get("mode") ?? "");
+  const engineCc = isIntegerInRange(getText("engineCc"), 0, 20_000);
+  const price = isIntegerInRange(getText("price"), 1, 2_000_000_000);
+  const mileage = isIntegerInRange(getText("mileage"), 0, 2_000_000);
+  const mode = getText("mode");
   const isHybrid =
     mode === "hybrid"
       ? true
@@ -238,8 +164,8 @@ export async function POST(request: Request) {
       : mode === "hybrid" || mode === "nonHybrid"
         ? false
         : null;
-  const description = String(formData.get("description") ?? "").trim();
-  const publicValue = String(formData.get("isPublic") ?? "true");
+  const description = getText("description");
+  const publicValue = getText("isPublic") || "true";
   const isPublic =
     publicValue === "true" ? true : publicValue === "false" ? false : null;
 
@@ -282,72 +208,64 @@ export async function POST(request: Request) {
     return errorResponse("Complete all vehicle fields with valid values", 400);
   }
 
-  const imageEntries = formData.getAll("images");
-  const originalImageEntries = formData.getAll("originalImages");
-  const auctionSheetEntries = formData.getAll("auctionSheets");
-  const auctionSheetOriginalEntries = formData.getAll("auctionSheetOriginals");
-  const imageFiles = imageEntries.filter(
-    (entry): entry is File => entry instanceof File,
-  );
-  const originalImageFiles = originalImageEntries.filter(
-    (entry): entry is File => entry instanceof File,
-  );
-  const auctionSheetFiles = auctionSheetEntries.filter(
-    (entry): entry is File => entry instanceof File,
-  );
-  const auctionSheetOriginalFiles = auctionSheetOriginalEntries.filter(
-    (entry): entry is File => entry instanceof File,
-  );
-  const originalImageIndexes = getImageIndexes(
-    formData,
-    "originalImageIndexes",
-    originalImageFiles.length,
-    imageFiles.length,
-  );
-  const auctionSheetOriginalIndexes = getImageIndexes(
-    formData,
-    "auctionSheetOriginalIndexes",
-    auctionSheetOriginalFiles.length,
-    auctionSheetFiles.length,
-  );
+  const images = getUrls("images");
+  const originalImages = getUrls("originalImages");
+  const auctionSheets = getUrls("auctionSheets");
+  const auctionSheetOriginals = getUrls("auctionSheetOriginals");
 
   if (
-    imageFiles.length !== imageEntries.length ||
-    imageFiles.length < 1 ||
-    imageFiles.length > MAX_VEHICLE_IMAGES ||
-    originalImageFiles.length !== originalImageEntries.length ||
-    originalImageFiles.length > imageFiles.length ||
-    auctionSheetFiles.length !== auctionSheetEntries.length ||
-    auctionSheetFiles.length < 1 ||
-    auctionSheetFiles.length > MAX_AUCTION_SHEETS ||
-    auctionSheetOriginalFiles.length !== auctionSheetOriginalEntries.length ||
-    auctionSheetOriginalFiles.length > auctionSheetFiles.length
+    !images ||
+    images.length < 1 ||
+    images.length > MAX_VEHICLE_IMAGES ||
+    !originalImages ||
+    originalImages.length !== images.length ||
+    !auctionSheets ||
+    auctionSheets.length < 1 ||
+    auctionSheets.length > MAX_AUCTION_SHEETS ||
+    !auctionSheetOriginals ||
+    auctionSheetOriginals.length !== auctionSheets.length
   ) {
     return errorResponse(
       "Upload 1 to 20 vehicle images and 1 to 10 auction sheet images",
       400,
     );
   }
-  if (originalImageIndexes === null || auctionSheetOriginalIndexes === null) {
+
+  const allMediaUrls = [
+    ...new Set([
+      ...images,
+      ...originalImages,
+      ...auctionSheets,
+      ...auctionSheetOriginals,
+    ]),
+  ];
+  if (
+    !allMediaUrls.every((url) => isOwnedBlobUrl(url, user.id, "vehicle-media"))
+  ) {
     return errorResponse(
-      "Cropped vehicle and auction sheet images must include their original files",
+      "Vehicle images must be uploaded to your account",
       400,
     );
   }
 
-  const allImageFiles = [
-    ...imageFiles,
-    ...originalImageFiles,
-    ...auctionSheetFiles,
-    ...auctionSheetOriginalFiles,
-  ];
-  const totalSize = allImageFiles.reduce((sum, file) => sum + file.size, 0);
-  if (
-    allImageFiles.some((file) => file.size < 1 || file.size > MAX_IMAGE_SIZE) ||
-    totalSize > MAX_TOTAL_SIZE
-  ) {
+  let totalSize = 0;
+  try {
+    const metadata = await Promise.all(
+      allMediaUrls.map((url) => inspectBlob(url, "vehicle-media", user.id)),
+    );
+    totalSize = metadata.reduce((sum, file) => sum + file.size, 0);
+  } catch (error) {
+    console.error("Could not verify uploaded vehicle media", error);
     return errorResponse(
-      "Each image must be under 10 MB and all uploaded images together under 100 MB",
+      error instanceof Error
+        ? error.message
+        : "Could not verify uploaded files",
+      400,
+    );
+  }
+  if (totalSize > MAX_TOTAL_SIZE) {
+    return errorResponse(
+      "All uploaded vehicle images together must be under 100 MB",
       413,
     );
   }
@@ -373,63 +291,7 @@ export async function POST(request: Request) {
     return chassisConflict(existingVehicle);
   }
 
-  const uploadDirectory = path.join(
-    process.cwd(),
-    "public",
-    "uploads",
-    "vehicles",
-  );
-  const writtenFiles: string[] = [];
-
   try {
-    await mkdir(uploadDirectory, { recursive: true });
-    const imagePaths = await saveImageFiles(
-      imageFiles,
-      uploadDirectory,
-      writtenFiles,
-    );
-    const uploadedOriginalImagePaths = await saveImageFiles(
-      originalImageFiles,
-      uploadDirectory,
-      writtenFiles,
-    );
-    const originalImagePathsByIndex = new Map<number, string>();
-    for (const [fileIndex, imageIndex] of originalImageIndexes.entries()) {
-      const originalImagePath = uploadedOriginalImagePaths[fileIndex];
-      if (!originalImagePath) {
-        throw new Error("Stored original vehicle image path is missing");
-      }
-      originalImagePathsByIndex.set(imageIndex, originalImagePath);
-    }
-    const originalImagePaths = imagePaths.map(
-      (imagePath, index) => originalImagePathsByIndex.get(index) ?? imagePath,
-    );
-    const auctionSheetPaths = await saveImageFiles(
-      auctionSheetFiles,
-      uploadDirectory,
-      writtenFiles,
-    );
-    const uploadedAuctionSheetOriginalPaths = await saveImageFiles(
-      auctionSheetOriginalFiles,
-      uploadDirectory,
-      writtenFiles,
-    );
-    const auctionSheetOriginalPathsByIndex = new Map<number, string>();
-    for (const [
-      fileIndex,
-      sheetIndex,
-    ] of auctionSheetOriginalIndexes.entries()) {
-      const originalSheetPath = uploadedAuctionSheetOriginalPaths[fileIndex];
-      if (!originalSheetPath) {
-        throw new Error("Stored original auction sheet path is missing");
-      }
-      auctionSheetOriginalPathsByIndex.set(sheetIndex, originalSheetPath);
-    }
-    const auctionSheetOriginalPaths = auctionSheetPaths.map(
-      (sheetPath, index) =>
-        auctionSheetOriginalPathsByIndex.get(index) ?? sheetPath,
-    );
-
     const vehicle = await prisma.$transaction(async (transaction) => {
       const createdVehicle = await transaction.vehicle.create({
         data: {
@@ -445,11 +307,11 @@ export async function POST(request: Request) {
           isHybrid,
           isElectric,
           description,
-          images: imagePaths,
-          originalImages: originalImagePaths,
+          images,
+          originalImages,
           showroom,
-          auctionSheets: auctionSheetPaths,
-          auctionSheetOriginals: auctionSheetOriginalPaths,
+          auctionSheets,
+          auctionSheetOriginals,
           ownerId: user.id,
           isPublic,
         },
@@ -478,15 +340,6 @@ export async function POST(request: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
-    await removeUploadedFiles(writtenFiles);
-
-    if (error instanceof InvalidVehicleImageError) {
-      return errorResponse(
-        "Upload valid JPEG, PNG, GIF, WebP, BMP, TIFF, AVIF, HEIC, HEIF, ICO, JPEG 2000, or JPEG XL images",
-        400,
-      );
-    }
-
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
