@@ -77,8 +77,11 @@ function isVehicleListing(value: unknown): value is VehicleListing {
     typeof value.chassisNumber === "string" &&
     typeof value.price === "number" &&
     typeof value.mileage === "number" &&
-    typeof value.isHybrid === "boolean" &&
-    (value.isElectric === undefined || typeof value.isElectric === "boolean") &&
+    (typeof value.modeId === "number" || value.modeId === null) &&
+    (value.mode === null ||
+      (isRecord(value.mode) &&
+        typeof value.mode.id === "number" &&
+        typeof value.mode.name === "string")) &&
     (value.isPublic === undefined || typeof value.isPublic === "boolean") &&
     (value.description === undefined ||
       typeof value.description === "string") &&
@@ -98,11 +101,21 @@ function isVehicleListing(value: unknown): value is VehicleListing {
 
 function VehicleForm({
   userId,
+  modes,
+  minPrice,
+  maxPrice,
+  minMileage,
+  maxMileage,
   onClose,
   onCreated,
   onDuplicate,
 }: {
   userId: number;
+  modes: { id: number; name: string }[];
+  minPrice: number;
+  maxPrice: number;
+  minMileage: number;
+  maxMileage: number;
   onClose: () => void;
   onCreated: () => void;
   onDuplicate: (vehicle: VehicleListing, message: string) => void;
@@ -190,6 +203,7 @@ function VehicleForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...fields,
+          modeId: Number(fields.modeId),
           images: vehicleImages.displayUrls,
           originalImages: vehicleImages.originalUrls,
           auctionSheets: auctionSheetImages.displayUrls,
@@ -386,8 +400,8 @@ function VehicleForm({
                   required={step === 1}
                   name="price"
                   type="number"
-                  min="1"
-                  max="2000000000"
+                  min={minPrice}
+                  max={maxPrice}
                   step="1"
                   className={inputClass}
                 />
@@ -398,8 +412,8 @@ function VehicleForm({
                   required={step === 1}
                   name="mileage"
                   type="number"
-                  min="0"
-                  max="2000000"
+                  min={minMileage}
+                  max={maxMileage}
                   step="1"
                   className={inputClass}
                 />
@@ -407,7 +421,7 @@ function VehicleForm({
               <label className="block text-sm font-medium text-zinc-300">
                 Mode
                 <select
-                  name="mode"
+                  name="modeId"
                   required={step === 1}
                   defaultValue=""
                   className={inputClass}
@@ -415,9 +429,11 @@ function VehicleForm({
                   <option value="" disabled>
                     Select vehicle mode
                   </option>
-                  <option value="hybrid">Hybrid</option>
-                  <option value="nonHybrid">Non-hybrid</option>
-                  <option value="electric">Electric</option>
+                  {modes.map((mode) => (
+                    <option key={mode.id} value={mode.id}>
+                      {mode.name}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label className="block text-sm font-medium text-zinc-300 sm:col-span-2">
@@ -538,11 +554,21 @@ function VehicleForm({
 function EditVehicleForm({
   vehicle,
   userId,
+  modes,
+  minPrice,
+  maxPrice,
+  minMileage,
+  maxMileage,
   onClose,
   onSaved,
 }: {
   vehicle: VehicleListing;
   userId: number;
+  modes: { id: number; name: string }[];
+  minPrice: number;
+  maxPrice: number;
+  minMileage: number;
+  maxMileage: number;
   onClose: () => void;
   onSaved: (cleanupWarning?: string) => void;
 }) {
@@ -612,8 +638,7 @@ function EditVehicleForm({
           chassisNumber: String(formData.get("chassisNumber") ?? ""),
           price: Number(formData.get("price")),
           mileage: Number(formData.get("mileage")),
-          isHybrid: formData.get("mode") === "hybrid",
-          isElectric: formData.get("mode") === "electric",
+          modeId: Number(formData.get("modeId")),
           isPublic: formData.get("isPublic") === "true",
           description: String(formData.get("description") ?? ""),
           showroom: String(formData.get("showroom") ?? ""),
@@ -718,6 +743,20 @@ function EditVehicleForm({
                     ? "number"
                     : "text"
                 }
+                min={
+                  name === "price"
+                    ? minPrice
+                    : name === "mileage"
+                      ? minMileage
+                      : undefined
+                }
+                max={
+                  name === "price"
+                    ? maxPrice
+                    : name === "mileage"
+                      ? maxMileage
+                      : undefined
+                }
                 defaultValue={value}
                 required
                 className={inputClass}
@@ -727,20 +766,28 @@ function EditVehicleForm({
           <label className="text-sm text-zinc-300">
             Mode
             <select
-              name="mode"
-              defaultValue={
-                vehicle.isElectric
-                  ? "electric"
-                  : vehicle.isHybrid
-                    ? "hybrid"
-                    : "nonHybrid"
-              }
+              name="modeId"
+              defaultValue={vehicle.modeId?.toString() ?? ""}
+              required
               className={inputClass}
             >
-              <option value="hybrid">Hybrid</option>
-              <option value="nonHybrid">Non-hybrid</option>
-              <option value="electric">Electric</option>
+              {vehicle.modeId === null && (
+                <option value="" disabled>
+                  UNSPECIFIED — select a mode
+                </option>
+              )}
+              {modes.map((mode) => (
+                <option key={mode.id} value={mode.id}>
+                  {mode.name}
+                </option>
+              ))}
             </select>
+            {vehicle.modeId === null && (
+              <span className="mt-1 block text-xs font-medium text-red-400">
+                This vehicle needs a valid mode before it appears in public
+                inventory.
+              </span>
+            )}
           </label>
           <label className="text-sm text-zinc-300">
             Listing visibility
@@ -872,11 +919,20 @@ function EditVehicleForm({
 export default function VehicleManagementPanel({
   initialVehicles,
   showrooms,
+  modes,
+  ranges,
   isAdmin,
   userId,
 }: {
   initialVehicles: VehicleListing[];
   showrooms: string[];
+  modes: { id: number; name: string }[];
+  ranges: {
+    minPrice: number;
+    maxPrice: number;
+    minMileage: number;
+    maxMileage: number;
+  };
   isAdmin: boolean;
   userId: number;
 }) {
@@ -1158,6 +1214,8 @@ export default function VehicleManagementPanel({
       {isAdding && (
         <VehicleForm
           userId={userId}
+          modes={modes}
+          {...ranges}
           onClose={() => setIsAdding(false)}
           onCreated={handleCreated}
           onDuplicate={(vehicle, message) => {
@@ -1171,6 +1229,8 @@ export default function VehicleManagementPanel({
         <EditVehicleForm
           vehicle={editingVehicle}
           userId={userId}
+          modes={modes}
+          {...ranges}
           onClose={() => setEditingVehicle(null)}
           onSaved={(cleanupWarning) => {
             setEditingVehicle(null);

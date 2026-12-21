@@ -1,7 +1,10 @@
 import { get, head } from "@vercel/blob";
 import { getImageExtension } from "@/lib/image-format";
 
-export type BlobUploadPurpose = "vehicle-media" | "report-evidence";
+export type BlobUploadPurpose =
+  | "vehicle-media"
+  | "report-evidence"
+  | "site-logo";
 
 const IMAGE_CONTENT_TYPES = [
   "image/avif",
@@ -47,9 +50,9 @@ export function isOwnedBlobUrl(
   try {
     const url = new URL(value);
     const expectedStoreSuffix =
-      purpose === "vehicle-media"
-        ? ".public.blob.vercel-storage.com"
-        : ".private.blob.vercel-storage.com";
+      purpose === "report-evidence"
+        ? ".private.blob.vercel-storage.com"
+        : ".public.blob.vercel-storage.com";
     return (
       url.protocol === "https:" &&
       url.hostname.endsWith(expectedStoreSuffix) &&
@@ -71,11 +74,11 @@ export async function inspectBlob(
     throw new Error("Uploaded file is not owned by this account.");
   }
 
-  const access = purpose === "vehicle-media" ? "public" : "private";
+  const access = purpose === "report-evidence" ? "private" : "public";
   const token =
-    purpose === "vehicle-media"
-      ? process.env.BLOB_READ_WRITE_TOKEN_PUBLIC
-      : process.env.BLOB_READ_WRITE_TOKEN;
+    purpose === "report-evidence"
+      ? process.env.BLOB_READ_WRITE_TOKEN
+      : process.env.BLOB_READ_WRITE_TOKEN_PUBLIC;
   if (!token) throw new Error("Blob storage is not configured.");
 
   const metadata = await head(url, { token });

@@ -50,39 +50,55 @@ async function AuthenticatedHome() {
       user.membershipExpiresAt > new Date());
   if (!membershipActive) redirect("/membership");
 
-  const vehicles = await prisma.vehicle.findMany({
-    where: {
-      isSold: false,
-      isRemoved: false,
-      isPublic: true,
-      reports: { none: { status: "PENDING" } },
-    },
-    select: {
-      id: true,
-      uid: true,
-      brand: true,
-      model: true,
-      color: true,
-      year: true,
-      engineCc: true,
-      auctionGrade: true,
-      chassisNumber: true,
-      price: true,
-      mileage: true,
-      isHybrid: true,
-      isElectric: true,
-      description: true,
-      images: true,
-      originalImages: true,
-      showroom: true,
-      auctionSheets: true,
-      auctionSheetOriginals: true,
-      owner: { select: { id: true, name: true, dealership: true } },
-      ownerId: true,
-      isPublic: true,
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  });
+  const [vehicles, modes, settings] = await Promise.all([
+    prisma.vehicle.findMany({
+      where: {
+        isSold: false,
+        isRemoved: false,
+        isPublic: true,
+        modeId: { not: null },
+        reports: { none: { status: "PENDING" } },
+      },
+      select: {
+        id: true,
+        uid: true,
+        brand: true,
+        model: true,
+        color: true,
+        year: true,
+        engineCc: true,
+        auctionGrade: true,
+        chassisNumber: true,
+        price: true,
+        mileage: true,
+        modeId: true,
+        mode: { select: { id: true, name: true } },
+        description: true,
+        images: true,
+        originalImages: true,
+        showroom: true,
+        auctionSheets: true,
+        auctionSheetOriginals: true,
+        owner: { select: { id: true, name: true, dealership: true } },
+        ownerId: true,
+        isPublic: true,
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
+    prisma.vehicleMode.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.siteSettings.findUniqueOrThrow({
+      where: { id: 1 },
+      select: {
+        minPrice: true,
+        maxPrice: true,
+        minMileage: true,
+        maxMileage: true,
+      },
+    }),
+  ]);
   const listedVehicles = vehicles.map((vehicle, index) => ({
     ...vehicle,
     serialNumber: index + 1,
@@ -92,7 +108,11 @@ async function AuthenticatedHome() {
     <main className="flex min-h-dvh w-full flex-col bg-zinc-950 text-zinc-50">
       <Header userName={user.name?.trim() || user.phone} />
       <div className="mx-auto flex w-full max-w-[1600px] flex-1 p-4 sm:p-6 lg:p-8">
-        <VehicleInventory vehicles={listedVehicles} />
+        <VehicleInventory
+          vehicles={listedVehicles}
+          modes={modes}
+          settings={settings}
+        />
       </div>
       <Footer />
     </main>

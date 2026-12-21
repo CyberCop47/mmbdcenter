@@ -47,8 +47,7 @@ async function TemporaryVehicleShareContent({
           color: true,
           year: true,
           engineCc: true,
-          isHybrid: true,
-          isElectric: true,
+          mode: { select: { id: true, name: true } },
           mileage: true,
           auctionGrade: true,
           description: true,
@@ -65,14 +64,7 @@ async function TemporaryVehicleShareContent({
     ["Color", vehicle.color],
     ["Year", String(vehicle.year)],
     ["Engine capacity", `${number.format(vehicle.engineCc)} cc`],
-    [
-      "Mode",
-      vehicle.isElectric
-        ? "Electric"
-        : vehicle.isHybrid
-          ? "Hybrid"
-          : "Non-hybrid",
-    ],
+    ["Mode", vehicle.mode?.name ?? "UNSPECIFIED"],
     ["Mileage", `${number.format(vehicle.mileage)} km`],
     ["Auction grade", vehicle.auctionGrade],
   ];

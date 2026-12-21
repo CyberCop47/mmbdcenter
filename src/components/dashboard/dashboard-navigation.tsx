@@ -5,6 +5,7 @@ import {
   CarFront,
   LayoutDashboard,
   Menu,
+  Settings,
   Users,
   X,
 } from "lucide-react";
@@ -87,6 +88,14 @@ export default function DashboardNavigation({ isAdmin }: { isAdmin: boolean }) {
             >
               <AlertTriangle aria-hidden="true" className="size-4" />
               Reports
+            </Link>
+            <Link
+              href="/dashboard/settings"
+              onClick={() => setDrawerOpen(false)}
+              className={linkClass("/dashboard/settings")}
+            >
+              <Settings aria-hidden="true" className="size-4" />
+              Website settings
             </Link>
           </div>
         )}

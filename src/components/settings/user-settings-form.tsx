@@ -79,7 +79,7 @@ function PasswordInput({
           aria-pressed={visible}
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => setVisible((current) => !current)}
-          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-zinc-50 transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center text-zinc-50 transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {visible ? (
             <EyeOff aria-hidden="true" className="size-4" />

@@ -40,6 +40,7 @@ async function VehicleDetailContent({
       owner: {
         select: { id: true, name: true, dealership: true, phone: true },
       },
+      mode: { select: { id: true, name: true } },
       soldBy: {
         select: { id: true, name: true, dealership: true, phone: true },
       },
@@ -64,6 +65,7 @@ async function VehicleDetailContent({
     vehicle.reports.some((report) => report.reporterId === user.id);
   const isPublic =
     vehicle.isPublic &&
+    vehicle.modeId !== null &&
     !vehicle.isSold &&
     !vehicle.isRemoved &&
     vehicle.reports.length === 0;
@@ -74,6 +76,8 @@ async function VehicleDetailContent({
         where: {
           isSold: false,
           isRemoved: false,
+          isPublic: true,
+          modeId: { not: null },
           reports: { none: { status: "PENDING" } },
           OR: [
             { createdAt: { lt: vehicle.createdAt } },

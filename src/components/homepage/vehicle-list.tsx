@@ -31,7 +31,7 @@ const VEHICLE_COLUMNS = [
   { key: "color", label: "Color" },
   { key: "year", label: "Year" },
   { key: "cc", label: "CC" },
-  { key: "hybrid", label: "Mode" },
+  { key: "mode", label: "Mode" },
   { key: "grade", label: "Auction\ngrade" },
   { key: "chassis", label: "Chassis\nnumber" },
   { key: "mileage", label: "Mileage\n(km)" },
@@ -49,7 +49,7 @@ const VEHICLE_COLUMN_WIDTHS: Record<VehicleColumnKey, string> = {
   color: "minmax(7ch, max-content)",
   year: "minmax(4ch, max-content)",
   cc: "minmax(6ch, max-content)",
-  hybrid: "minmax(10ch, max-content)",
+  mode: "minmax(10ch, max-content)",
   grade: "minmax(3ch, max-content)",
   chassis: "minmax(7ch, max-content)",
   mileage: "minmax(7ch, max-content)",
@@ -64,7 +64,7 @@ const VEHICLE_COLUMN_CONTENT_LIMITS: Record<VehicleColumnKey, string> = {
   color: "7ch",
   year: "4ch",
   cc: "6ch",
-  hybrid: "10ch",
+  mode: "10ch",
   grade: "3ch",
   chassis: "7ch",
   mileage: "7ch",
@@ -486,12 +486,12 @@ function VehicleCard({
             <span className="min-w-0 flex-1 truncate rounded-md bg-zinc-800 px-1.5 py-1 sm:px-2">
               {number.format(vehicle.mileage)} km
             </span>
-            <span className="min-w-0 flex-1 truncate rounded-md bg-zinc-800 px-1.5 py-1 sm:px-2">
-              {vehicle.isElectric
-                ? "Electric"
-                : vehicle.isHybrid
-                  ? "Hybrid"
-                  : "Non-hybrid"}
+            <span
+              className={`min-w-0 flex-1 truncate rounded-md px-1.5 py-1 sm:px-2 ${
+                vehicle.mode ? "bg-zinc-800" : "bg-red-950 text-red-300"
+              }`}
+            >
+              {vehicle.mode?.name ?? "UNSPECIFIED"}
             </span>
           </div>
         </div>
@@ -527,11 +527,7 @@ function VehicleRow({
     color: vehicle.color,
     year: String(vehicle.year),
     cc: number.format(vehicle.engineCc),
-    hybrid: vehicle.isElectric
-      ? "Electric"
-      : vehicle.isHybrid
-        ? "Hybrid"
-        : "Non-hybrid",
+    mode: vehicle.mode?.name ?? "UNSPECIFIED",
     grade: vehicle.auctionGrade,
     chassis: vehicle.chassisNumber,
     mileage: number.format(vehicle.mileage),
@@ -539,9 +535,33 @@ function VehicleRow({
   };
 
   return (
-    <article
+    // biome-ignore lint/a11y/useSemanticElements: The row contains independent interactive cells that cannot be nested in a native button.
+    <div
+      role="button"
+      tabIndex={0}
       aria-label={`${vehicle.brand} ${vehicle.model}, SN ${getSerialLabel(vehicle)}`}
-      className="col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-2 border-b border-zinc-800/80 px-3 py-3 text-sm text-zinc-300 transition hover:bg-zinc-800/50 sm:px-4"
+      onClick={(event) => {
+        const target = event.target;
+        if (
+          target instanceof Element &&
+          target.closest(
+            "button, a, input, [role='tooltip'], [role='dialog'], [data-stop-row-navigation]",
+          )
+        ) {
+          return;
+        }
+        onSelect();
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          (event.key === "Enter" || event.key === " ")
+        ) {
+          event.preventDefault();
+          onSelect();
+        }
+      }}
+      className="col-span-full grid min-w-0 cursor-pointer grid-cols-subgrid items-center gap-y-2 border-b border-zinc-800/80 px-3 py-3 text-sm text-zinc-300 transition hover:bg-zinc-800/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-4"
     >
       {columns.map(({ key }) => (
         <div
@@ -578,6 +598,10 @@ function VehicleRow({
                 )}
               </button>
             </div>
+          ) : key === "mode" && !vehicle.mode ? (
+            <span className="block truncate text-center font-semibold text-red-400">
+              UNSPECIFIED
+            </span>
           ) : key === "price" ? (
             pricesVisible ? (
               <ExpandableText text={values[key]} />
@@ -594,7 +618,7 @@ function VehicleRow({
           {rowActions}
         </div>
       )}
-    </article>
+    </div>
   );
 }
 
@@ -632,14 +656,7 @@ export function VehicleDetailDialog({
     ["Brand", vehicle.brand],
     ["Model", vehicle.model],
     ["Color", vehicle.color],
-    [
-      "Mode",
-      vehicle.isElectric
-        ? "Electric"
-        : vehicle.isHybrid
-          ? "Hybrid"
-          : "Non-hybrid",
-    ],
+    ["Mode", vehicle.mode?.name ?? "UNSPECIFIED"],
     ["Year", String(vehicle.year)],
     ["Engine", `${number.format(vehicle.engineCc)} cc`],
     ["Auction grade", vehicle.auctionGrade],
@@ -769,7 +786,13 @@ export function VehicleDetailDialog({
                 className="min-w-0 rounded-lg border border-zinc-800 bg-white/70 p-3"
               >
                 <dt className="text-xs text-zinc-500">{label}</dt>
-                <dd className="mt-1 break-words text-sm font-medium text-zinc-200">
+                <dd
+                  className={`mt-1 break-words text-sm font-medium ${
+                    label === "Mode" && !vehicle.mode
+                      ? "text-red-400"
+                      : "text-zinc-200"
+                  }`}
+                >
                   {value}
                 </dd>
               </div>

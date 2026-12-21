@@ -37,8 +37,8 @@ function toListing(vehicle: {
   chassisNumber: string;
   price: number;
   mileage: number;
-  isHybrid: boolean;
-  isElectric: boolean;
+  modeId: number | null;
+  mode: { id: number; name: string } | null;
   description: string;
   images: string[];
   originalImages: string[];
@@ -66,8 +66,8 @@ function toListing(vehicle: {
     chassisNumber: vehicle.chassisNumber,
     price: vehicle.price,
     mileage: vehicle.mileage,
-    isHybrid: vehicle.isHybrid,
-    isElectric: vehicle.isElectric,
+    modeId: vehicle.modeId,
+    mode: vehicle.mode,
     description: vehicle.description,
     images: vehicle.images,
     originalImages: vehicle.originalImages,
@@ -84,6 +84,7 @@ async function findChassisConflict(chassisNumber: string) {
   const vehicle = await prisma.vehicle.findFirst({
     where: { chassisNumber: { equals: chassisNumber, mode: "insensitive" } },
     include: {
+      mode: { select: { id: true, name: true } },
       owner: {
         select: { id: true, name: true, dealership: true, phone: true },
       },
@@ -151,30 +152,15 @@ export async function POST(request: Request) {
   const engineCc = isIntegerInRange(getText("engineCc"), 0, 20_000);
   const price = isIntegerInRange(getText("price"), 1, 2_000_000_000);
   const mileage = isIntegerInRange(getText("mileage"), 0, 2_000_000);
-  const mode = getText("mode");
-  const isHybrid =
-    mode === "hybrid"
-      ? true
-      : mode === "nonHybrid" || mode === "electric"
-        ? false
-        : null;
-  const isElectric =
-    mode === "electric"
-      ? true
-      : mode === "hybrid" || mode === "nonHybrid"
-        ? false
-        : null;
+  const modeId = isIntegerInRange(
+    getText("modeId"),
+    1,
+    Number.MAX_SAFE_INTEGER,
+  );
   const description = getText("description");
   const publicValue = getText("isPublic") || "true";
   const isPublic =
     publicValue === "true" ? true : publicValue === "false" ? false : null;
-
-  if (isHybrid && isElectric) {
-    return errorResponse(
-      "A vehicle cannot be both hybrid and fully electric",
-      400,
-    );
-  }
 
   if (!showroom || showroom.length > 120) {
     return errorResponse(
@@ -196,16 +182,40 @@ export async function POST(request: Request) {
     chassisNumber.length > 80 ||
     year === null ||
     engineCc === null ||
-    (engineCc === 0 && !isElectric) ||
-    (isHybrid && isElectric) ||
     price === null ||
     mileage === null ||
-    isHybrid === null ||
-    isElectric === null ||
+    modeId === null ||
     isPublic === null ||
     description.length > 2000
   ) {
     return errorResponse("Complete all vehicle fields with valid values", 400);
+  }
+
+  const [settings, mode] = await Promise.all([
+    prisma.siteSettings.findUniqueOrThrow({
+      where: { id: 1 },
+      select: {
+        minPrice: true,
+        maxPrice: true,
+        minMileage: true,
+        maxMileage: true,
+      },
+    }),
+    prisma.vehicleMode.findUnique({
+      where: { id: modeId },
+      select: { id: true },
+    }),
+  ]);
+  if (!mode)
+    return errorResponse("Select a currently available vehicle mode", 400);
+  if (price < settings.minPrice || price > settings.maxPrice) {
+    return errorResponse("Price is outside the configured website range", 400);
+  }
+  if (mileage < settings.minMileage || mileage > settings.maxMileage) {
+    return errorResponse(
+      "Mileage is outside the configured website range",
+      400,
+    );
   }
 
   const images = getUrls("images");
@@ -304,8 +314,7 @@ export async function POST(request: Request) {
           chassisNumber,
           price,
           mileage,
-          isHybrid,
-          isElectric,
+          modeId,
           description,
           images,
           originalImages,
@@ -316,6 +325,7 @@ export async function POST(request: Request) {
           isPublic,
         },
         include: {
+          mode: { select: { id: true, name: true } },
           owner: {
             select: { id: true, name: true, dealership: true, phone: true },
           },

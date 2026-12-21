@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import AuthBrand from "@/components/universal/auth-brand";
 import AuthField from "@/components/universal/auth-field";
+import { useSiteBranding } from "@/components/universal/site-branding-provider";
 import { normalizePhoneNumber } from "@/lib/phone";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { siteName } = useSiteBranding();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -57,7 +59,7 @@ export default function LoginPage() {
           Welcome back
         </h1>
         <p className="mt-2 text-sm text-muted">
-          Sign in to your Nitrous Auto account
+          Sign in to your {siteName} account
         </p>
       </header>
 

@@ -18,8 +18,8 @@ export type VehicleListing = {
   chassisNumber: string;
   price: number;
   mileage: number;
-  isHybrid: boolean;
-  isElectric?: boolean;
+  modeId: number | null;
+  mode: { id: number; name: string } | null;
   description?: string;
   images: string[];
   originalImages: string[];
@@ -40,11 +40,7 @@ export type VehicleFilters = {
   maxPrice: number | null;
   minMileage: number | null;
   maxMileage: number | null;
-  hybrid: {
-    hybrid: boolean;
-    nonHybrid: boolean;
-    electric?: boolean;
-  };
+  modeIds: number[];
   sort: {
     field: "price" | "mileage";
     direction: "asc" | "desc";

@@ -18,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePriceVisibility } from "@/components/universal/price-visibility-provider";
+import { useSiteBranding } from "@/components/universal/site-branding-provider";
 import { useTheme } from "@/components/universal/theme-provider";
 
 type HeaderProps = {
@@ -59,6 +60,7 @@ export default function Header({ userName }: HeaderProps) {
   const notificationState = useRef<HeaderNotification[]>([]);
   const { pricesVisible, togglePrices } = usePriceVisibility();
   const { theme, setTheme } = useTheme();
+  const { siteName, logoUrl } = useSiteBranding();
 
   const loadNotifications = useCallback(async () => {
     setNotificationError("");
@@ -206,16 +208,17 @@ export default function Header({ userName }: HeaderProps) {
     <header className="sticky top-0 z-30 flex w-full items-center justify-between border-b border-zinc-300 bg-zinc-200 px-4 py-3 backdrop-blur sm:px-6">
       <Link
         href="/"
-        aria-label="Nitrous Auto dashboard"
+        aria-label={`${siteName} dashboard`}
         className="group flex min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <Image
-          src="/logo.svg"
+          src={logoUrl}
           alt=""
           aria-hidden="true"
           width={112}
           height={40}
           className="h-10 w-28 shrink-0 object-cover"
+          unoptimized
           priority
         />
       </Link>

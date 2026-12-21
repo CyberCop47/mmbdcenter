@@ -20,9 +20,12 @@ type RangeValues = {
 type RangeHandle = "from" | "to";
 
 const PRICE_STEP = 100_000;
-const PRICE_MAX = 2_000_000_000;
 const MILEAGE_STEP = 1_000;
-const MILEAGE_MAX = 2_000_000;
+
+function formatGroupedNumber(value: string) {
+  const digits = value.replace(/\D/g, "");
+  return digits ? new Intl.NumberFormat("en-BD").format(Number(digits)) : "";
+}
 
 function FilterSection({
   title,
@@ -76,6 +79,7 @@ function DualRangeSlider({
   unit,
   from,
   to,
+  min,
   max,
   step,
   onChange,
@@ -84,6 +88,7 @@ function DualRangeSlider({
   unit: string;
   from: number;
   to: number;
+  min: number;
   max: number;
   step: number;
   onChange: (range: { from: number; to: number }) => void;
@@ -93,8 +98,9 @@ function DualRangeSlider({
     null,
   );
   const trackRef = useRef<HTMLFieldSetElement>(null);
-  const fromPercent = (from / max) * 100;
-  const toPercent = (to / max) * 100;
+  const range = max - min;
+  const fromPercent = ((from - min) / range) * 100;
+  const toPercent = ((to - min) / range) * 100;
 
   function updateFromPointer(handle: RangeHandle, clientX: number) {
     const track = trackRef.current;
@@ -106,7 +112,10 @@ function DualRangeSlider({
       1,
       Math.max(0, (clientX - bounds.left) / bounds.width),
     );
-    const value = Math.min(max, Math.round((ratio * max) / step) * step);
+    const value = Math.min(
+      max,
+      Math.max(min, min + Math.round((ratio * range) / step) * step),
+    );
 
     onChange(
       handle === "from"
@@ -128,7 +137,10 @@ function DualRangeSlider({
     const targetHandle = target?.dataset.rangeHandle;
     const valueAtPointer = Math.min(
       max,
-      Math.max(0, ((event.clientX - bounds.left) / bounds.width) * max),
+      Math.max(
+        min,
+        min + ((event.clientX - bounds.left) / bounds.width) * range,
+      ),
     );
     const handle =
       targetHandle === "from" || targetHandle === "to"
@@ -148,7 +160,7 @@ function DualRangeSlider({
     handle: RangeHandle,
   ) {
     const currentValue = handle === "from" ? from : to;
-    const minValue = handle === "from" ? 0 : from;
+    const minValue = handle === "from" ? min : from;
     const maxValue = handle === "from" ? to : max;
     let nextValue: number;
 
@@ -185,7 +197,7 @@ function DualRangeSlider({
   }
 
   function handleFor(value: number, handle: RangeHandle) {
-    const lowerLimit = handle === "from" ? 0 : from;
+    const lowerLimit = handle === "from" ? min : from;
     const upperLimit = handle === "from" ? to : max;
     return (
       <div
@@ -203,7 +215,7 @@ function DualRangeSlider({
         className={`absolute top-1/2 size-[18px] -translate-x-1/2 -translate-y-1/2 touch-none rounded-full border-[3px] border-accent bg-zinc-950 shadow-[0_0_0_3px_rgb(136_211_255_/_12%)] outline-none transition-[transform,box-shadow] hover:scale-110 focus-visible:scale-110 focus-visible:shadow-[0_0_0_3px_#09090b,0_0_0_5px_#88d3ff] active:cursor-grabbing ${
           activeHandle === handle ? "z-10" : "z-0"
         }`}
-        style={{ left: `${(value / max) * 100}%` }}
+        style={{ left: `${((value - min) / range) * 100}%` }}
       />
     );
   }
@@ -239,6 +251,7 @@ function RangeControls({
   label,
   unit,
   step,
+  min,
   max,
   values,
   onChange,
@@ -248,21 +261,24 @@ function RangeControls({
   label: string;
   unit: string;
   step: number;
+  min: number;
   max: number;
   values: RangeValues;
   onChange: (values: RangeValues) => void;
   sortDirection: SortDirection | null;
   onSortChange: (direction: SortDirection) => void;
 }) {
-  const parsedFrom = values.from === "" ? 0 : Number(values.from);
-  const parsedTo = values.to === "" ? max : Number(values.to);
+  const parsedFrom =
+    values.from === "" ? min : Number(values.from.replaceAll(",", ""));
+  const parsedTo =
+    values.to === "" ? max : Number(values.to.replaceAll(",", ""));
   const rangeIsValid =
     Number.isFinite(parsedFrom) &&
     Number.isFinite(parsedTo) &&
-    parsedFrom >= 0 &&
+    parsedFrom >= min &&
     parsedFrom <= parsedTo &&
     parsedTo <= max;
-  const fromValue = rangeIsValid ? parsedFrom : 0;
+  const fromValue = rangeIsValid ? parsedFrom : min;
   const toValue = rangeIsValid ? parsedTo : max;
 
   const fieldClassName =
@@ -276,11 +292,12 @@ function RangeControls({
           unit={unit}
           from={fromValue}
           to={toValue}
+          min={min}
           max={max}
           step={step}
           onChange={(range) =>
             onChange({
-              from: range.from === 0 ? "" : String(range.from),
+              from: range.from === min ? "" : String(range.from),
               to: range.to === max ? "" : String(range.to),
             })
           }
@@ -290,14 +307,13 @@ function RangeControls({
           <label className="space-y-1.5 text-xs text-zinc-500">
             <span>From ({unit})</span>
             <input
-              type="number"
-              min={0}
-              max={max}
-              step={step}
+              type="text"
+              inputMode="numeric"
               value={values.from}
-              onChange={(event) =>
-                onChange({ ...values, from: event.target.value })
-              }
+              onChange={(event) => {
+                const from = formatGroupedNumber(event.target.value);
+                onChange({ ...values, from });
+              }}
               placeholder="Any"
               className={fieldClassName}
             />
@@ -305,14 +321,13 @@ function RangeControls({
           <label className="space-y-1.5 text-xs text-zinc-500">
             <span>To ({unit})</span>
             <input
-              type="number"
-              min={0}
-              max={max}
-              step={step}
+              type="text"
+              inputMode="numeric"
               value={values.to}
-              onChange={(event) =>
-                onChange({ ...values, to: event.target.value })
-              }
+              onChange={(event) => {
+                const to = formatGroupedNumber(event.target.value);
+                onChange({ ...values, to });
+              }}
               placeholder="Any"
               className={fieldClassName}
             />
@@ -351,37 +366,32 @@ function RangeControls({
   );
 }
 
-function HybridOptions({
-  selected,
+function ModeOptions({
+  modes,
+  selectedIds,
   onChange,
 }: {
-  selected: { hybrid: boolean; nonHybrid: boolean; electric: boolean };
-  onChange: (option: "hybrid" | "nonHybrid" | "electric") => void;
+  modes: { id: number; name: string }[];
+  selectedIds: number[];
+  onChange: (id: number) => void;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-2">
-      {(
-        [
-          ["hybrid", "Hybrid"],
-          ["nonHybrid", "Non-hybrid"],
-          ["electric", "Electric"],
-        ] as const
-      ).map(([option, label]) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={selected[option]}
-          onClick={() => onChange(option)}
-          className={`rounded-lg border px-3 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-            selected[option]
-              ? "border-accent/50 bg-accent/10 text-accent"
-              : "border-zinc-800 bg-zinc-950/50 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-          }`}
+    <fieldset className="space-y-2 border-0 p-0">
+      {modes.map((mode) => (
+        <label
+          key={mode.id}
+          className="flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950/50 px-3 py-2.5 text-sm text-zinc-300 hover:border-zinc-700"
         >
-          {label}
-        </button>
+          <input
+            type="checkbox"
+            checked={selectedIds.includes(mode.id)}
+            onChange={() => onChange(mode.id)}
+            className="size-4 accent-accent"
+          />
+          {mode.name}
+        </label>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
@@ -389,10 +399,20 @@ export default function VehicleSearchPanel({
   onApplyFilters,
   onCollapse,
   vehicleCount,
+  modes,
+  minPrice,
+  maxPrice,
+  minMileage,
+  maxMileage,
 }: {
   onApplyFilters: (filters: VehicleFilters) => void;
   onCollapse: () => void;
   vehicleCount: number;
+  modes: { id: number; name: string }[];
+  minPrice: number;
+  maxPrice: number;
+  minMileage: number;
+  maxMileage: number;
 }) {
   const [query, setQuery] = useState("");
   const [openFilter, setOpenFilter] = useState<string | null>(null);
@@ -401,11 +421,7 @@ export default function VehicleSearchPanel({
     from: "",
     to: "",
   });
-  const [hybrid, setHybrid] = useState({
-    hybrid: true,
-    nonHybrid: true,
-    electric: true,
-  });
+  const [modeIds, setModeIds] = useState<number[]>([]);
   const [sort, setSort] = useState<{
     field: SortField;
     direction: SortDirection;
@@ -430,7 +446,7 @@ export default function VehicleSearchPanel({
     setApplied(true);
     const parseOptionalNumber = (value: string) => {
       if (!value) return null;
-      const parsed = Number(value);
+      const parsed = Number(value.replaceAll(",", ""));
       return Number.isFinite(parsed) ? parsed : null;
     };
     onApplyFilters({
@@ -439,7 +455,7 @@ export default function VehicleSearchPanel({
       maxPrice: parseOptionalNumber(price.to),
       minMileage: parseOptionalNumber(mileage.from),
       maxMileage: parseOptionalNumber(mileage.to),
-      hybrid,
+      modeIds,
       sort,
     });
     appliedResetTimer.current = window.setTimeout(() => {
@@ -465,24 +481,18 @@ export default function VehicleSearchPanel({
     if (!range.from && !range.to) return "Any";
     const format = (value: string) =>
       value
-        ? `${prefix}${new Intl.NumberFormat("en-BD").format(Number(value))}${suffix}`
+        ? `${prefix}${new Intl.NumberFormat("en-BD").format(Number(value.replaceAll(",", "")))}${suffix}`
         : "Any";
     return `${format(range.from)} – ${format(range.to)}`;
   }
   const priceSummary = formatRange(price, "৳");
   const mileageSummary = formatRange(mileage, "", " km");
-  const hybridSummary =
-    hybrid.hybrid && hybrid.nonHybrid && hybrid.electric
-      ? "All"
-      : hybrid.hybrid && hybrid.nonHybrid
-        ? "Hybrid + non-hybrid"
-        : hybrid.hybrid
-          ? "Hybrid"
-          : hybrid.nonHybrid
-            ? hybrid.electric
-              ? "Non-hybrid + electric"
-              : "Non-hybrid"
-            : "Electric";
+  const modeSummary =
+    modeIds.length === 0
+      ? "All modes"
+      : modeIds.length === 1
+        ? (modes.find((mode) => mode.id === modeIds[0])?.name ?? "1 selected")
+        : `${modeIds.length} selected`;
 
   return (
     <div className="relative w-full lg:h-full">
@@ -550,7 +560,8 @@ export default function VehicleSearchPanel({
                   label="Price"
                   unit="BDT"
                   step={PRICE_STEP}
-                  max={PRICE_MAX}
+                  min={minPrice}
+                  max={maxPrice}
                   values={price}
                   onChange={(values) => setRange(setPrice, values)}
                   sortDirection={
@@ -574,7 +585,8 @@ export default function VehicleSearchPanel({
                   label="Mileage"
                   unit="km"
                   step={MILEAGE_STEP}
-                  max={MILEAGE_MAX}
+                  min={minMileage}
+                  max={maxMileage}
                   values={mileage}
                   onChange={(values) => setRange(setMileage, values)}
                   sortDirection={
@@ -586,23 +598,23 @@ export default function VehicleSearchPanel({
 
               <FilterSection
                 title="Mode"
-                summary={hybridSummary}
-                open={openFilter === "hybrid"}
+                summary={modeSummary}
+                open={openFilter === "mode"}
                 onToggle={() =>
                   setOpenFilter((current) =>
-                    current === "hybrid" ? null : "hybrid",
+                    current === "mode" ? null : "mode",
                   )
                 }
               >
-                <HybridOptions
-                  selected={hybrid}
-                  onChange={(option) => {
-                    setHybrid((current) => {
-                      const next = { ...current, [option]: !current[option] };
-                      return next.hybrid || next.nonHybrid || next.electric
-                        ? next
-                        : current;
-                    });
+                <ModeOptions
+                  modes={modes}
+                  selectedIds={modeIds}
+                  onChange={(id) => {
+                    setModeIds((current) =>
+                      current.includes(id)
+                        ? current.filter((entry) => entry !== id)
+                        : [...current, id],
+                    );
                     setApplied(false);
                   }}
                 />

@@ -18,6 +18,9 @@ function isAllowedPath(
   userId: number,
   purpose: BlobUploadPurpose,
 ) {
+  const normalizedPath = pathname.startsWith("/")
+    ? pathname.slice(1)
+    : pathname;
   const prefix = getBlobPrefix(purpose, userId);
   const extension =
     purpose === "report-evidence"
@@ -26,7 +29,7 @@ function isAllowedPath(
   return new RegExp(
     `^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[0-9a-f-]{36}\\.(?:${extension})$`,
     "i",
-  ).test(pathname);
+  ).test(normalizedPath);
 }
 
 function getPurposeFromBody(body: HandleUploadBody) {
@@ -74,7 +77,9 @@ export async function POST(request: Request) {
       ? process.env.BLOB_READ_WRITE_TOKEN_PUBLIC
       : purpose === "report-evidence"
         ? process.env.BLOB_READ_WRITE_TOKEN
-        : null;
+        : purpose === "site-logo" && user.role === "ADMIN"
+          ? process.env.BLOB_READ_WRITE_TOKEN_PUBLIC
+          : null;
   if (!token) {
     return NextResponse.json(
       { error: "Blob storage is not configured for this upload" },
@@ -90,22 +95,27 @@ export async function POST(request: Request) {
       onBeforeGenerateToken: async (pathname, clientPayload) => {
         const uploadPurpose =
           clientPayload === "vehicle-media" ||
-          clientPayload === "report-evidence"
+          clientPayload === "report-evidence" ||
+          (clientPayload === "site-logo" && user.role === "ADMIN")
             ? clientPayload
             : null;
-        if (
-          !uploadPurpose ||
-          uploadPurpose !== purpose ||
-          !isAllowedPath(pathname, user.id, uploadPurpose)
-        ) {
+        if (!uploadPurpose || uploadPurpose !== purpose) {
+          throw new Error("You are not allowed to upload this file.");
+        }
+        if (!isAllowedPath(pathname, user.id, uploadPurpose)) {
+          console.error("Rejected Blob upload path", {
+            pathname,
+            purpose: uploadPurpose,
+            userId: user.id,
+          });
           throw new Error("You are not allowed to upload this file.");
         }
 
         return {
           allowedContentTypes:
-            uploadPurpose === "vehicle-media"
-              ? BLOB_IMAGE_CONTENT_TYPES
-              : BLOB_REPORT_CONTENT_TYPES,
+            uploadPurpose === "report-evidence"
+              ? BLOB_REPORT_CONTENT_TYPES
+              : BLOB_IMAGE_CONTENT_TYPES,
           maximumSizeInBytes: 10 * 1024 * 1024,
           addRandomSuffix: false,
           tokenPayload: JSON.stringify({
@@ -152,7 +162,8 @@ export async function DELETE(request: Request) {
     !body.urls.every(
       (url) =>
         isOwnedBlobUrl(url, user.id, "vehicle-media") ||
-        isOwnedBlobUrl(url, user.id, "report-evidence"),
+        isOwnedBlobUrl(url, user.id, "report-evidence") ||
+        (user.role === "ADMIN" && isOwnedBlobUrl(url, user.id, "site-logo")),
     )
   ) {
     return NextResponse.json(

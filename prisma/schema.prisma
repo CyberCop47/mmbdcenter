@@ -76,6 +76,24 @@ model User {
   websiteReportsResolved  WebsiteReport[]   @relation("WebsiteReportResolver")
 }
 
+model SiteSettings {
+  id          Int      @id @default(1)
+  siteName    String   @db.VarChar(80)
+  logoUrl     String?  @db.VarChar(2048)
+  minPrice    Int      @default(0)
+  maxPrice    Int      @default(2000000000)
+  minMileage  Int      @default(0)
+  maxMileage  Int      @default(2000000)
+  updatedAt   DateTime @updatedAt
+}
+
+model VehicleMode {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique @db.VarChar(40)
+  createdAt DateTime  @default(now())
+  vehicles  Vehicle[]
+}
+
 model DeletedUserNumber {
   id        Int      @id @default(autoincrement())
   phone     String   @unique
@@ -108,8 +126,7 @@ model Vehicle {
   chassisNumber         String              @unique @db.VarChar(80)
   price                 Int
   mileage               Int
-  isHybrid              Boolean
-  isElectric            Boolean             @default(false)
+  modeId                Int?
   description           String              @default("") @db.VarChar(2000)
   images                String[]
   originalImages        String[]            @default([])
@@ -123,6 +140,7 @@ model Vehicle {
   isRemoved             Boolean             @default(false)
   isPublic              Boolean             @default(true)
   owner                 User?               @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  mode                  VehicleMode?        @relation(fields: [modeId], references: [id], onDelete: SetNull)
   soldBy                User?               @relation("VehicleSeller", fields: [soldById], references: [id], onDelete: SetNull)
   reports               VehicleReport[]
   saleRequests          VehicleSale[]
@@ -133,6 +151,7 @@ model Vehicle {
 
   @@index([ownerId])
   @@index([soldById])
+  @@index([modeId])
   @@index([isSold, soldAt])
   @@index([brand, model])
   @@index([price])

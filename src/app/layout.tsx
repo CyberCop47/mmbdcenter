@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Red_Rose } from "next/font/google";
 import Script from "next/script";
 import { PriceVisibilityProvider } from "@/components/universal/price-visibility-provider";
+import { SiteBrandingProvider } from "@/components/universal/site-branding-provider";
 import {
   ThemeProvider,
   themeStorageKey,
@@ -28,7 +29,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {`try { document.documentElement.dataset.theme = localStorage.getItem("${themeStorageKey}") === "light" ? "light" : "dark"; } catch { document.documentElement.dataset.theme = "dark"; }`}
         </Script>
         <ThemeProvider>
-          <PriceVisibilityProvider>{children}</PriceVisibilityProvider>
+          <SiteBrandingProvider>
+            <PriceVisibilityProvider>{children}</PriceVisibilityProvider>
+          </SiteBrandingProvider>
         </ThemeProvider>
       </body>
     </html>

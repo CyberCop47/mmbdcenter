@@ -25,7 +25,7 @@ async function ManageCarsContent() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [vehicles, users] = await Promise.all([
+  const [vehicles, users, modes, settings] = await Promise.all([
     prisma.vehicle.findMany({
       where: user.role === "ADMIN" ? {} : { ownerId: user.id },
       select: {
@@ -40,8 +40,8 @@ async function ManageCarsContent() {
         chassisNumber: true,
         price: true,
         mileage: true,
-        isHybrid: true,
-        isElectric: true,
+        modeId: true,
+        mode: { select: { id: true, name: true } },
         description: true,
         images: true,
         originalImages: true,
@@ -68,11 +68,25 @@ async function ManageCarsContent() {
           orderBy: { dealership: "asc" },
         })
       : Promise.resolve([]),
+    prisma.vehicleMode.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.siteSettings.findUniqueOrThrow({
+      where: { id: 1 },
+      select: {
+        minPrice: true,
+        maxPrice: true,
+        minMileage: true,
+        maxMileage: true,
+      },
+    }),
   ]);
   let nextSerialNumber = 1;
   const listedVehicles = vehicles.map((vehicle) => {
     const isPublic =
       vehicle.isPublic &&
+      vehicle.modeId !== null &&
       !vehicle.isSold &&
       !vehicle.isRemoved &&
       vehicle.reports.length === 0;
@@ -96,6 +110,8 @@ async function ManageCarsContent() {
     <VehicleManagementPanel
       initialVehicles={listedVehicles}
       showrooms={showrooms}
+      modes={modes}
+      ranges={settings}
       isAdmin={user.role === "ADMIN"}
       userId={user.id}
     />

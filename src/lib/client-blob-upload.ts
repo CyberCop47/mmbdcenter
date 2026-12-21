@@ -3,7 +3,7 @@
 import { upload } from "@vercel/blob/client";
 import { getImageExtension } from "@/lib/image-format";
 
-type BlobUploadPurpose = "vehicle-media" | "report-evidence";
+type BlobUploadPurpose = "vehicle-media" | "report-evidence" | "site-logo";
 
 function contentTypeForExtension(extension: string) {
   const contentTypes: Record<string, string> = {
@@ -45,7 +45,7 @@ export async function uploadBlobFile(
   const fileName = `${crypto.randomUUID()}.${extension}`;
   const pathname = `${purpose}/${userId}/${fileName}`;
   const blob = await upload(pathname, file, {
-    access: purpose === "vehicle-media" ? "public" : "private",
+    access: purpose === "report-evidence" ? "private" : "public",
     contentType,
     handleUploadUrl: "/api/blob/upload",
     clientPayload: purpose,

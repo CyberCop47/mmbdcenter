@@ -14,7 +14,7 @@ const defaultFilters: VehicleFilters = {
   maxPrice: null,
   minMileage: null,
   maxMileage: null,
-  hybrid: { hybrid: true, nonHybrid: true, electric: true },
+  modeIds: [],
   sort: null,
 };
 
@@ -37,6 +37,7 @@ const FIELD_ALIASES = new Map([
   ["price", "price"],
   ["hybrid", "hybrid"],
   ["electric", "electric"],
+  ["mode", "mode"],
   ["grade", "grade"],
   ["auction grade", "grade"],
   ["showroom", "showroom"],
@@ -96,19 +97,14 @@ function matchesScopedFilter(
     case "price":
       return String(vehicle.price) === value;
     case "hybrid":
-      return ["hybrid", "yes", "true"].includes(normalizedValue)
-        ? vehicle.isHybrid
-        : ["non-hybrid", "no", "false"].includes(normalizedValue)
-          ? !vehicle.isHybrid
-          : (vehicle.isHybrid ? "hybrid" : "non-hybrid").includes(
-              normalizedValue,
-            );
+      return (vehicle.mode?.name ?? "")
+        .toLocaleLowerCase()
+        .includes(normalizedValue);
     case "electric":
-      return ["electric", "yes", "true"].includes(normalizedValue)
-        ? Boolean(vehicle.isElectric)
-        : ["no", "false", "non-electric"].includes(normalizedValue)
-          ? !vehicle.isElectric
-          : Boolean(vehicle.isElectric);
+    case "mode":
+      return (vehicle.mode?.name ?? "")
+        .toLocaleLowerCase()
+        .includes(normalizedValue);
     case "grade":
       return vehicle.auctionGrade.toLocaleLowerCase().includes(normalizedValue);
     default:
@@ -118,8 +114,17 @@ function matchesScopedFilter(
 
 export default function VehicleInventory({
   vehicles,
+  modes,
+  settings,
 }: {
   vehicles: VehicleListing[];
+  modes: { id: number; name: string }[];
+  settings: {
+    minPrice: number;
+    maxPrice: number;
+    minMileage: number;
+    maxMileage: number;
+  };
 }) {
   const router = useRouter();
   const [filters, setFilters] = useState(defaultFilters);
@@ -200,13 +205,11 @@ export default function VehicleInventory({
         (filters.minMileage === null ||
           vehicle.mileage >= filters.minMileage) &&
         (filters.maxMileage === null || vehicle.mileage <= filters.maxMileage);
-      const matchesHybrid = vehicle.isHybrid
-        ? filters.hybrid.hybrid
-        : vehicle.isElectric
-          ? filters.hybrid.electric
-          : filters.hybrid.nonHybrid;
+      const matchesMode =
+        filters.modeIds.length === 0 ||
+        (vehicle.modeId !== null && filters.modeIds.includes(vehicle.modeId));
 
-      return matchesQuery && matchesPrice && matchesMileage && matchesHybrid;
+      return matchesQuery && matchesPrice && matchesMileage && matchesMode;
     });
 
     if (filters.sort) {
@@ -281,6 +284,11 @@ export default function VehicleInventory({
             onApplyFilters={applyFilters}
             onCollapse={collapseSearch}
             vehicleCount={filteredVehicles.length}
+            modes={modes}
+            minPrice={settings.minPrice}
+            maxPrice={settings.maxPrice}
+            minMileage={settings.minMileage}
+            maxMileage={settings.maxMileage}
           />
         </div>
       </div>

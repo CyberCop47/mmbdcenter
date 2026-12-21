@@ -17,8 +17,7 @@ type VehicleUpdate = {
   chassisNumber?: string;
   price?: number;
   mileage?: number;
-  isHybrid?: boolean;
-  isElectric?: boolean;
+  modeId?: number;
   isPublic?: boolean;
   description?: string;
   showroom?: string;
@@ -61,8 +60,7 @@ async function getAuthorizedVehicle(uid: string) {
       brand: true,
       model: true,
       engineCc: true,
-      isElectric: true,
-      isHybrid: true,
+      modeId: true,
       images: true,
       originalImages: true,
       auctionSheets: true,
@@ -134,17 +132,19 @@ export async function PATCH(
     }
   }
 
-  if (Object.hasOwn(values, "isHybrid")) {
-    if (typeof values.isHybrid !== "boolean") {
-      return errorResponse("isHybrid must be a boolean", 400);
+  if (Object.hasOwn(values, "modeId")) {
+    const modeId = validInteger(values.modeId, 1, Number.MAX_SAFE_INTEGER);
+    if (modeId === null) {
+      return errorResponse("modeId must be a valid vehicle mode", 400);
     }
-    data.isHybrid = values.isHybrid;
-  }
-  if (Object.hasOwn(values, "isElectric")) {
-    if (typeof values.isElectric !== "boolean") {
-      return errorResponse("isElectric must be a boolean", 400);
+    const mode = await prisma.vehicleMode.findUnique({
+      where: { id: modeId },
+      select: { id: true },
+    });
+    if (!mode) {
+      return errorResponse("Select a currently available vehicle mode", 400);
     }
-    data.isElectric = values.isElectric;
+    data.modeId = modeId;
   }
   if (Object.hasOwn(values, "isPublic")) {
     if (typeof values.isPublic !== "boolean") {
@@ -152,23 +152,34 @@ export async function PATCH(
     }
     data.isPublic = values.isPublic;
   }
-  if (
-    (data.engineCc ?? access.vehicle.engineCc) === 0 &&
-    !(data.isElectric ?? access.vehicle.isElectric)
-  ) {
-    return errorResponse(
-      "Engine capacity can be zero only for electric vehicles",
-      400,
-    );
-  }
-  if (
-    (data.isHybrid ?? access.vehicle.isHybrid) &&
-    (data.isElectric ?? access.vehicle.isElectric)
-  ) {
-    return errorResponse(
-      "A vehicle cannot be both hybrid and fully electric",
-      400,
-    );
+  if (data.price !== undefined || data.mileage !== undefined) {
+    const settings = await prisma.siteSettings.findUniqueOrThrow({
+      where: { id: 1 },
+      select: {
+        minPrice: true,
+        maxPrice: true,
+        minMileage: true,
+        maxMileage: true,
+      },
+    });
+    if (
+      data.price !== undefined &&
+      (data.price < settings.minPrice || data.price > settings.maxPrice)
+    ) {
+      return errorResponse(
+        "Price is outside the configured website range",
+        400,
+      );
+    }
+    if (
+      data.mileage !== undefined &&
+      (data.mileage < settings.minMileage || data.mileage > settings.maxMileage)
+    ) {
+      return errorResponse(
+        "Mileage is outside the configured website range",
+        400,
+      );
+    }
   }
   if (Object.hasOwn(values, "description")) {
     if (

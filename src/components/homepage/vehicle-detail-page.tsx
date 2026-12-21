@@ -230,14 +230,7 @@ export default function VehicleDetailPage({
     ["Year", String(vehicle.year)],
     ["Engine capacity", `${number.format(vehicle.engineCc)} cc`],
     ["Mileage", `${number.format(vehicle.mileage)} km`],
-    [
-      "Mode",
-      vehicle.isElectric
-        ? "Electric"
-        : vehicle.isHybrid
-          ? "Hybrid"
-          : "Non-hybrid",
-    ],
+    ["Mode", vehicle.mode?.name ?? "UNSPECIFIED"],
     ["Auction grade", vehicle.auctionGrade],
     ["Chassis number", vehicle.chassisNumber],
   ];
@@ -456,7 +449,13 @@ export default function VehicleDetailPage({
                   className="min-w-0 rounded-lg border border-zinc-800 bg-zinc-950/50 p-3"
                 >
                   <dt className="text-xs text-zinc-500">{label}</dt>
-                  <dd className="mt-1 break-words text-sm text-zinc-200">
+                  <dd
+                    className={`mt-1 break-words text-sm ${
+                      label === "Mode" && !vehicle.mode
+                        ? "font-semibold text-red-400"
+                        : "text-zinc-200"
+                    }`}
+                  >
                     {value}
                   </dd>
                 </div>

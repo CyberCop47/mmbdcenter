@@ -46,3 +46,7 @@ Vehicle media uses the public store. Report evidence uses the private store and 
 The database stores `soldAt` when a vehicle is marked sold and clears it when the vehicle is relisted. Sold vehicles become eligible for permanent deletion after seven days. The authenticated endpoint `GET /api/cron/prune-sold-vehicles` performs the cleanup when called with `Authorization: Bearer $CRON_SECRET`. Configure `CRON_SECRET` on the app and have the VPS scheduler call this endpoint (for example, every minute). No Vercel Cron schedule is configured; automatic cleanup will not run until a scheduler calls the endpoint.
 
 Vehicles hidden for review (`isRemoved`) or with a pending report are not automatically deleted. After a report is resolved, a sold vehicle is eligible if its original `soldAt` is already at least seven days old. Manual deletion is immediate and leaves only a minimal audit summary with the brand, model, chassis number, owner phone, and showroom.
+
+### Website settings and vehicle modes
+
+Administrators can change the site name, logo, public price and mileage bounds, and available vehicle modes in **Dashboard → Website settings**. Public range controls and vehicle create/edit validation use the configured bounds. A vehicle has one mode; removing a mode marks its vehicles `UNSPECIFIED` and hides them from public inventory without changing their visibility preference or creation order. Owners can restore a vehicle by choosing an available mode in the edit form.

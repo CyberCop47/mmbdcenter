@@ -16,7 +16,7 @@ export async function deleteUnusedBlobUrls(urls: string[]) {
   const candidates = [...new Set(urls)];
   if (candidates.length === 0) return;
 
-  const [vehicles, reports] = await Promise.all([
+  const [vehicles, reports, settings] = await Promise.all([
     prisma.vehicle.findMany({
       where: {
         OR: [
@@ -37,6 +37,10 @@ export async function deleteUnusedBlobUrls(urls: string[]) {
       where: { proofFiles: { hasSome: candidates } },
       select: { proofFiles: true },
     }),
+    prisma.siteSettings.findMany({
+      where: { logoUrl: { in: candidates } },
+      select: { logoUrl: true },
+    }),
   ]);
   const referenced = new Set([
     ...vehicles.flatMap((vehicle) => [
@@ -46,6 +50,9 @@ export async function deleteUnusedBlobUrls(urls: string[]) {
       ...vehicle.auctionSheetOriginals,
     ]),
     ...reports.flatMap((report) => report.proofFiles),
+    ...settings.flatMap((setting) =>
+      setting.logoUrl ? [setting.logoUrl] : [],
+    ),
   ]);
   const unused = candidates.filter((url) => !referenced.has(url));
   const publicUrls = unused.filter((url) => getStoreKind(url) === "public");
