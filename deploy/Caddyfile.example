@@ -1,0 +1,21 @@
+{$DOMAIN} {
+	@hotlink_protect {
+		path /img/*
+		not header Referer https://{$DOMAIN}/*
+		not header Referer ""
+	}
+	respond @hotlink_protect "Not allowed" 403
+
+	handle /img/* {
+		uri strip_prefix /img
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	handle /originals/* {
+		root * /var/www/car-images
+		file_server
+		header Cache-Control "public, max-age=31536000, immutable"
+	}
+
+	reverse_proxy 127.0.0.1:3000
+}

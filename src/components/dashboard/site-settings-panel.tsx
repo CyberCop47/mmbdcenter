@@ -1,12 +1,10 @@
 "use client";
 
-import { ImagePlus, Plus, Save, Trash2 } from "lucide-react";
-import Image from "next/image";
+import { Plus, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { useSiteBranding } from "@/components/universal/site-branding-provider";
-import { deleteUploadedBlobs, uploadBlobFile } from "@/lib/client-blob-upload";
 import type {
   PublicSiteSettings,
   VehicleModeOption,
@@ -19,14 +17,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parseSettings(value: unknown): PublicSiteSettings | null {
   if (!isRecord(value)) return null;
   return typeof value.siteName === "string" &&
-    (typeof value.logoUrl === "string" || value.logoUrl === null) &&
     typeof value.minPrice === "number" &&
     typeof value.maxPrice === "number" &&
     typeof value.minMileage === "number" &&
     typeof value.maxMileage === "number"
     ? {
         siteName: value.siteName,
-        logoUrl: value.logoUrl,
         minPrice: value.minPrice,
         maxPrice: value.maxPrice,
         minMileage: value.minMileage,
@@ -46,15 +42,12 @@ function parseModes(value: unknown): VehicleModeOption[] | null {
   return modes.length === value.length ? modes : null;
 }
 
-export default function SiteSettingsPanel({ userId }: { userId: number }) {
+export default function SiteSettingsPanel() {
   const router = useRouter();
   const { refresh: refreshBranding } = useSiteBranding();
   const [settings, setSettings] = useState<PublicSiteSettings | null>(null);
   const [modes, setModes] = useState<VehicleModeOption[]>([]);
   const [siteName, setSiteName] = useState("");
-  const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
-  const [logoRemoved, setLogoRemoved] = useState(false);
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [minMileage, setMinMileage] = useState("");
@@ -64,16 +57,6 @@ export default function SiteSettingsPanel({ userId }: { userId: number }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-
-  useEffect(() => {
-    if (!logoFile) {
-      setLogoPreviewUrl(null);
-      return;
-    }
-    const objectUrl = URL.createObjectURL(logoFile);
-    setLogoPreviewUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [logoFile]);
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -96,7 +79,6 @@ export default function SiteSettingsPanel({ userId }: { userId: number }) {
 
       setSettings(parsedSettings);
       setSiteName(parsedSettings.siteName);
-      setLogoRemoved(false);
       setMinPrice(String(parsedSettings.minPrice));
       setMaxPrice(String(parsedSettings.maxPrice));
       setMinMileage(String(parsedSettings.minMileage));
@@ -142,17 +124,12 @@ export default function SiteSettingsPanel({ userId }: { userId: number }) {
     setSaving(true);
     setError("");
     setNotice("");
-    let uploadedLogo: string | null = null;
     try {
-      if (logoFile) {
-        uploadedLogo = await uploadBlobFile(logoFile, userId, "site-logo");
-      }
       const response = await fetch("/api/admin/site-settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           siteName,
-          logoUrl: uploadedLogo ?? (logoRemoved ? null : settings?.logoUrl),
           minPrice: parsedMinPrice,
           maxPrice: parsedMaxPrice,
           minMileage: parsedMinMileage,
@@ -167,26 +144,10 @@ export default function SiteSettingsPanel({ userId }: { userId: number }) {
             : "Could not save website settings.",
         );
       }
-      if (uploadedLogo) setLogoFile(null);
-      setLogoRemoved(false);
-      setNotice(
-        isRecord(payload) && typeof payload.cleanupWarning === "string"
-          ? `Settings saved. ${payload.cleanupWarning}`
-          : "Website settings saved.",
-      );
+      setNotice("Website settings saved.");
       await Promise.all([refreshBranding(), loadSettings()]);
       router.refresh();
     } catch (saveError) {
-      if (uploadedLogo) {
-        try {
-          await deleteUploadedBlobs([uploadedLogo]);
-        } catch (cleanupError) {
-          console.error(
-            "Could not clean up an unused logo upload",
-            cleanupError,
-          );
-        }
-      }
       setError(
         saveError instanceof Error
           ? saveError.message
@@ -327,7 +288,7 @@ export default function SiteSettingsPanel({ userId }: { userId: number }) {
       )}
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 sm:p-6">
-        <h2 className="text-lg font-semibold">Branding and filter ranges</h2>
+        <h2 className="text-lg font-semibold">Site name and filter ranges</h2>
         <form onSubmit={handleSaveSettings} className="mt-4 space-y-4">
           <label className="block text-sm text-zinc-300">
             Website name
@@ -339,53 +300,6 @@ export default function SiteSettingsPanel({ userId }: { userId: number }) {
               className={inputClass}
             />
           </label>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex size-20 items-center justify-center overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950 p-2">
-              <Image
-                src={
-                  logoFile
-                    ? (logoPreviewUrl ?? "/logo.svg")
-                    : logoRemoved
-                      ? "/logo.svg"
-                      : (settings.logoUrl ?? "/logo.svg")
-                }
-                alt="Website logo preview"
-                width={80}
-                height={80}
-                unoptimized
-                className="size-full object-contain"
-              />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-800">
-                <ImagePlus aria-hidden="true" className="size-4" />
-                Choose logo
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(event) => {
-                    setLogoFile(event.target.files?.[0] ?? null);
-                    setLogoRemoved(false);
-                    event.target.value = "";
-                  }}
-                />
-              </label>
-              {(settings.logoUrl || logoFile) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLogoFile(null);
-                    setLogoRemoved(true);
-                  }}
-                  className="rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
-                >
-                  Use default logo
-                </button>
-              )}
-            </div>
-          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             {(

@@ -4,6 +4,7 @@ import { Crop, Star, Trash2, Upload, X } from "lucide-react";
 import Image from "next/image";
 import type { ClipboardEvent, PointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import ImageLightbox from "@/components/universal/image-lightbox";
 import { getImageExtension } from "@/lib/image-format";
 
 export type VehicleImageSelection = {
@@ -314,18 +315,10 @@ function ImageCropDialog({
   );
 }
 
-function ImageSelectionPreview({ file }: { file: File }) {
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    const objectUrl = URL.createObjectURL(file);
-    setImageUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [file]);
-
-  return imageUrl ? (
+function ImageSelectionPreview({ src }: { src: string | undefined }) {
+  return src ? (
     <Image
-      src={imageUrl}
+      src={src}
       alt=""
       width={56}
       height={56}
@@ -355,10 +348,22 @@ export default function VehicleImageUpload({
   const [cropTargetId, setCropTargetId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const processingRef = useRef(false);
   const imagesRef = useRef(images);
   useEffect(() => {
     imagesRef.current = images;
+  }, [images]);
+
+  useEffect(() => {
+    const urls = images.map((image) =>
+      URL.createObjectURL(image.croppedFile ?? image.originalFile),
+    );
+    setPreviewUrls(urls);
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
   }, [images]);
 
   function updateImages(nextImages: VehicleImageSelection[]) {
@@ -486,16 +491,22 @@ export default function VehicleImageUpload({
       )}
 
       {images.length > 0 && (
-        <ul className="space-y-2">
+        <ul className="max-w-full space-y-2 overflow-hidden">
           {images.map((image, index) => (
             <li
               key={image.id}
-              className="flex min-w-0 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2"
+              className="flex min-w-0 max-w-full flex-wrap items-center gap-2 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/60 p-2"
             >
-              <ImageSelectionPreview
-                file={image.croppedFile ?? image.originalFile}
-              />
-              <span className="min-w-0 flex-1 truncate text-sm text-zinc-300">
+              <button
+                type="button"
+                aria-label={`Preview ${image.originalFile.name || `image ${index + 1}`}`}
+                disabled={!previewUrls[index]}
+                onClick={() => setPreviewIndex(index)}
+                className="size-14 shrink-0 cursor-zoom-in overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-wait"
+              >
+                <ImageSelectionPreview src={previewUrls[index]} />
+              </button>
+              <span className="min-w-0 flex-1 basis-32 truncate text-sm text-zinc-300">
                 {image.originalFile.name || `Pasted image ${index + 1}`}
                 {image.croppedFile && (
                   <span className="ml-2 text-xs text-accent">Cropped</span>
@@ -598,6 +609,20 @@ export default function VehicleImageUpload({
           }}
         />
       )}
+      {previewIndex !== null &&
+        previewUrls.length === images.length &&
+        previewUrls[previewIndex] && (
+          <ImageLightbox
+            images={previewUrls.map((src, index) => ({
+              src,
+              alt:
+                images[index]?.originalFile.name ||
+                `Vehicle image ${index + 1}`,
+            }))}
+            initialIndex={previewIndex}
+            onClose={() => setPreviewIndex(null)}
+          />
+        )}
     </fieldset>
   );
 }

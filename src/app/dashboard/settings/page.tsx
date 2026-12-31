@@ -25,5 +25,5 @@ async function WebsiteSettingsContent() {
   if (!user) redirect("/login");
   if (user.role !== "ADMIN") redirect("/dashboard");
 
-  return <SiteSettingsPanel userId={user.id} />;
+  return <SiteSettingsPanel />;
 }

@@ -21,7 +21,12 @@ import { useMemo, useRef, useState } from "react";
 import type { VehicleImageSelection } from "@/components/dashboard/vehicle-image-upload";
 import VehicleImageUpload from "@/components/dashboard/vehicle-image-upload";
 import VehicleList from "@/components/homepage/vehicle-list";
-import { deleteUploadedBlobs, uploadBlobFile } from "@/lib/client-blob-upload";
+import ImageLightbox from "@/components/universal/image-lightbox";
+import {
+  deleteUploadedMedia,
+  uploadMediaFile,
+} from "@/lib/client-media-upload";
+import { getMediaUrl } from "@/lib/media-url";
 import type { VehicleListing } from "@/lib/vehicle";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -83,6 +88,12 @@ function isVehicleListing(value: unknown): value is VehicleListing {
         typeof value.mode.id === "number" &&
         typeof value.mode.name === "string")) &&
     (value.isPublic === undefined || typeof value.isPublic === "boolean") &&
+    (value.contactOwner === undefined ||
+      value.contactOwner === "ME" ||
+      value.contactOwner === "OTHER") &&
+    (value.privateOwnerPhone === undefined ||
+      typeof value.privateOwnerPhone === "string" ||
+      value.privateOwnerPhone === null) &&
     (value.description === undefined ||
       typeof value.description === "string") &&
     Array.isArray(value.images) &&
@@ -100,7 +111,6 @@ function isVehicleListing(value: unknown): value is VehicleListing {
 }
 
 function VehicleForm({
-  userId,
   modes,
   minPrice,
   maxPrice,
@@ -110,7 +120,6 @@ function VehicleForm({
   onCreated,
   onDuplicate,
 }: {
-  userId: number;
   modes: { id: number; name: string }[];
   minPrice: number;
   maxPrice: number;
@@ -129,17 +138,60 @@ function VehicleForm({
     VehicleImageSelection[]
   >([]);
   const [step, setStep] = useState<1 | 2>(1);
+  const [isPublic, setIsPublic] = useState(true);
+  const [contactOwner, setContactOwner] = useState<"ME" | "OTHER">("ME");
   const formRef = useRef<HTMLFormElement>(null);
+
+  function validateVehicleDetails(form: HTMLFormElement) {
+    if (!form.reportValidity()) return false;
+
+    const requiredTextFields = [
+      ["brand", "Brand"],
+      ["model", "Model"],
+      ["color", "Color"],
+      ["auctionGrade", "Auction grade"],
+      ["chassisNumber", "Chassis number"],
+    ] as const;
+    for (const [name, label] of requiredTextFields) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement && !field.value.trim()) {
+        setError(`${label}: Enter a value.`);
+        field.focus();
+        return false;
+      }
+    }
+
+    if (!isPublic && contactOwner === "OTHER") {
+      const showroom = form.elements.namedItem("showroom");
+      if (showroom instanceof HTMLInputElement && !showroom.value.trim()) {
+        setError("Owner’s showroom: Enter a showroom name.");
+        showroom.focus();
+        return false;
+      }
+      const phone = form.elements.namedItem("privateOwnerPhone");
+      if (
+        phone instanceof HTMLInputElement &&
+        (!/^[+\d()\s.-]{7,30}$/.test(phone.value.trim()) ||
+          phone.value.replace(/\D/g, "").length < 7)
+      ) {
+        setError("Owner’s phone number: Enter a valid phone number.");
+        phone.focus();
+        return false;
+      }
+    }
+
+    if (selectedImages.length === 0) {
+      setError("Vehicle photos: Upload at least one image.");
+      return false;
+    }
+
+    setError(null);
+    return true;
+  }
 
   function goToAuctionSheetStep() {
     const form = formRef.current;
-    if (!form || !form.reportValidity()) return;
-
-    if (selectedImages.length === 0) {
-      setError("Upload at least one vehicle image.");
-      return;
-    }
-    setError(null);
+    if (!form || !validateVehicleDetails(form)) return;
     setStep(2);
   }
 
@@ -154,7 +206,7 @@ function VehicleForm({
     const form = event.currentTarget;
     const formData = new FormData(form);
     if (selectedAuctionSheets.length === 0) {
-      setError("Upload at least one auction sheet image.");
+      setError("Auction sheet: Upload at least one image.");
       return;
     }
 
@@ -167,26 +219,14 @@ function VehicleForm({
         const originalUrls: string[] = [];
         for (const image of selection) {
           if (image.croppedFile) {
-            const displayUrl = await uploadBlobFile(
-              image.croppedFile,
-              userId,
-              "vehicle-media",
-            );
+            const displayUrl = await uploadMediaFile(image.croppedFile);
             uploadedUrls.push(displayUrl);
             displayUrls.push(displayUrl);
-            const originalUrl = await uploadBlobFile(
-              image.originalFile,
-              userId,
-              "vehicle-media",
-            );
+            const originalUrl = await uploadMediaFile(image.originalFile);
             uploadedUrls.push(originalUrl);
             originalUrls.push(originalUrl);
           } else {
-            const url = await uploadBlobFile(
-              image.originalFile,
-              userId,
-              "vehicle-media",
-            );
+            const url = await uploadMediaFile(image.originalFile);
             uploadedUrls.push(url);
             displayUrls.push(url);
             originalUrls.push(url);
@@ -227,7 +267,7 @@ function VehicleForm({
         isVehicleListing(payload.existingVehicle)
       ) {
         try {
-          await deleteUploadedBlobs(uploadedUrls);
+          await deleteUploadedMedia(uploadedUrls);
           uploadedUrls.length = 0;
         } catch (cleanupError) {
           console.error(
@@ -261,7 +301,7 @@ function VehicleForm({
     } catch (submitError) {
       if (uploadedUrls.length > 0) {
         try {
-          await deleteUploadedBlobs(uploadedUrls);
+          await deleteUploadedMedia(uploadedUrls);
         } catch (cleanupError) {
           console.error(
             "Could not clean up vehicle media uploads",
@@ -441,6 +481,11 @@ function VehicleForm({
                 <select
                   name="isPublic"
                   defaultValue="true"
+                  onChange={(event) => {
+                    const nextIsPublic = event.target.value === "true";
+                    setIsPublic(nextIsPublic);
+                    if (nextIsPublic) setContactOwner("ME");
+                  }}
                   className={inputClass}
                 >
                   <option value="true">Public listing</option>
@@ -450,6 +495,51 @@ function VehicleForm({
                   Private listings are visible only to you and administrators.
                 </span>
               </label>
+              {!isPublic && (
+                <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 sm:col-span-2">
+                  <label className="block text-sm font-medium text-zinc-300">
+                    Who owns this vehicle?
+                    <select
+                      name="contactOwner"
+                      value={contactOwner}
+                      onChange={(event) =>
+                        setContactOwner(
+                          event.target.value === "OTHER" ? "OTHER" : "ME",
+                        )
+                      }
+                      required
+                      className={inputClass}
+                    >
+                      <option value="ME">Me</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                  </label>
+                  {contactOwner === "OTHER" && (
+                    <>
+                      <label className="block text-sm font-medium text-zinc-300">
+                        Owner’s showroom
+                        <input
+                          name="showroom"
+                          type="text"
+                          maxLength={120}
+                          required
+                          className={inputClass}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-zinc-300">
+                        Owner’s phone number
+                        <input
+                          name="privateOwnerPhone"
+                          type="tel"
+                          maxLength={30}
+                          required
+                          className={inputClass}
+                        />
+                      </label>
+                    </>
+                  )}
+                </section>
+              )}
               <label className="block text-sm font-medium text-zinc-300 sm:col-span-2">
                 Description (optional)
                 <textarea
@@ -553,7 +643,7 @@ function VehicleForm({
 
 function EditVehicleForm({
   vehicle,
-  userId,
+  accountDealership,
   modes,
   minPrice,
   maxPrice,
@@ -563,7 +653,7 @@ function EditVehicleForm({
   onSaved,
 }: {
   vehicle: VehicleListing;
-  userId: number;
+  accountDealership: string;
   modes: { id: number; name: string }[];
   minPrice: number;
   maxPrice: number;
@@ -574,8 +664,26 @@ function EditVehicleForm({
 }) {
   const [images, setImages] = useState(vehicle.images);
   const [newImages, setNewImages] = useState<VehicleImageSelection[]>([]);
+  const [isPublic, setIsPublic] = useState(vehicle.isPublic !== false);
+  const [contactOwner, setContactOwner] = useState<"ME" | "OTHER">(
+    vehicle.contactOwner ?? "ME",
+  );
+  const [showroom, setShowroom] = useState(vehicle.showroom);
+  const [publishWarningOpen, setPublishWarningOpen] = useState(false);
+  const [privateOwnerPhone, setPrivateOwnerPhone] = useState(
+    vehicle.privateOwnerPhone ?? "",
+  );
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const publicShowroom = vehicle.owner?.dealership.trim() || vehicle.showroom;
+
+  function updateVisibility(nextIsPublic: boolean) {
+    setIsPublic(nextIsPublic);
+    setContactOwner("ME");
+    setPrivateOwnerPhone("");
+    setShowroom(nextIsPublic ? publicShowroom : accountDealership);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -598,27 +706,15 @@ function EditVehicleForm({
       const newOriginalImages: string[] = [];
       for (const image of newImages) {
         if (image.croppedFile) {
-          const displayUrl = await uploadBlobFile(
-            image.croppedFile,
-            userId,
-            "vehicle-media",
-          );
+          const displayUrl = await uploadMediaFile(image.croppedFile);
           uploadedUrls.push(displayUrl);
           newDisplayImages.push(displayUrl);
 
-          const originalUrl = await uploadBlobFile(
-            image.originalFile,
-            userId,
-            "vehicle-media",
-          );
+          const originalUrl = await uploadMediaFile(image.originalFile);
           uploadedUrls.push(originalUrl);
           newOriginalImages.push(originalUrl);
         } else {
-          const url = await uploadBlobFile(
-            image.originalFile,
-            userId,
-            "vehicle-media",
-          );
+          const url = await uploadMediaFile(image.originalFile);
           uploadedUrls.push(url);
           newDisplayImages.push(url);
           newOriginalImages.push(url);
@@ -639,9 +735,11 @@ function EditVehicleForm({
           price: Number(formData.get("price")),
           mileage: Number(formData.get("mileage")),
           modeId: Number(formData.get("modeId")),
-          isPublic: formData.get("isPublic") === "true",
+          isPublic,
+          contactOwner,
+          privateOwnerPhone,
           description: String(formData.get("description") ?? ""),
-          showroom: String(formData.get("showroom") ?? ""),
+          showroom: String(formData.get("showroom") ?? showroom),
           images: [...images, ...newDisplayImages],
           originalImages: [
             ...images.map(
@@ -669,7 +767,7 @@ function EditVehicleForm({
     } catch (submitError) {
       if (uploadedUrls.length > 0) {
         try {
-          await deleteUploadedBlobs(uploadedUrls);
+          await deleteUploadedMedia(uploadedUrls);
         } catch (cleanupError) {
           console.error(
             "Could not clean up vehicle edit uploads",
@@ -697,7 +795,6 @@ function EditVehicleForm({
     ["chassisNumber", "Chassis number", vehicle.chassisNumber],
     ["price", "Price (BDT)", vehicle.price],
     ["mileage", "Mileage (km)", vehicle.mileage],
-    ["showroom", "Showroom", vehicle.showroom],
   ] as const;
   const inputClass =
     "mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-accent";
@@ -793,13 +890,85 @@ function EditVehicleForm({
             Listing visibility
             <select
               name="isPublic"
-              defaultValue={String(vehicle.isPublic !== false)}
+              value={String(isPublic)}
+              onChange={(event) => {
+                const nextIsPublic = event.target.value === "true";
+                if (nextIsPublic && !isPublic && contactOwner === "OTHER") {
+                  setPublishWarningOpen(true);
+                  return;
+                }
+                updateVisibility(nextIsPublic);
+              }}
               className={inputClass}
             >
               <option value="true">Public listing</option>
               <option value="false">Private to me</option>
             </select>
           </label>
+          {isPublic ? (
+            <label className="text-sm text-zinc-300">
+              Showroom (listing owner’s account)
+              <input
+                name="showroom"
+                value={publicShowroom}
+                readOnly
+                className={inputClass}
+              />
+            </label>
+          ) : (
+            <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 sm:col-span-2">
+              <label className="block text-sm text-zinc-300">
+                Who owns this vehicle?
+                <select
+                  name="contactOwner"
+                  value={contactOwner}
+                  onChange={(event) => {
+                    const nextOwner =
+                      event.target.value === "OTHER" ? "OTHER" : "ME";
+                    setContactOwner(nextOwner);
+                    if (nextOwner === "ME") {
+                      setPrivateOwnerPhone("");
+                      setShowroom(accountDealership);
+                    }
+                  }}
+                  required
+                  className={inputClass}
+                >
+                  <option value="ME">Me</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </label>
+              {contactOwner === "OTHER" && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm text-zinc-300">
+                    Owner’s showroom
+                    <input
+                      name="showroom"
+                      value={showroom}
+                      onChange={(event) => setShowroom(event.target.value)}
+                      maxLength={120}
+                      required
+                      className={inputClass}
+                    />
+                  </label>
+                  <label className="block text-sm text-zinc-300">
+                    Owner’s phone number
+                    <input
+                      name="privateOwnerPhone"
+                      type="tel"
+                      value={privateOwnerPhone}
+                      onChange={(event) =>
+                        setPrivateOwnerPhone(event.target.value)
+                      }
+                      maxLength={30}
+                      required
+                      className={inputClass}
+                    />
+                  </label>
+                </div>
+              )}
+            </section>
+          )}
         </div>
         <label className="block text-sm text-zinc-300">
           Description (optional)
@@ -811,8 +980,8 @@ function EditVehicleForm({
             className={inputClass}
           />
         </label>
-        <div className="space-y-3">
-          <div className="flex gap-2 overflow-x-auto">
+        <div className="min-w-0 max-w-full space-y-3 overflow-hidden">
+          <div className="flex w-full min-w-0 max-w-full touch-pan-x gap-2 overflow-x-auto overflow-y-hidden pb-1">
             {images.map((image, index) => (
               <div
                 key={image}
@@ -820,6 +989,21 @@ function EditVehicleForm({
                   index === 0 ? "border-accent" : "border-zinc-700"
                 }`}
               >
+                <button
+                  type="button"
+                  aria-label={`Preview vehicle image ${index + 1}`}
+                  onClick={() => setPreviewIndex(index)}
+                  className="size-full cursor-zoom-in"
+                >
+                  <Image
+                    src={getMediaUrl(image, "thumbnail")}
+                    alt={`Vehicle image ${index + 1}`}
+                    width={80}
+                    height={80}
+                    unoptimized
+                    className="size-full object-cover"
+                  />
+                </button>
                 <button
                   type="button"
                   aria-pressed={index === 0}
@@ -835,24 +1019,14 @@ function EditVehicleForm({
                       ...current.filter((entry) => entry !== image),
                     ])
                   }
-                  className="size-full"
+                  className="absolute inset-x-0 bottom-0 flex cursor-pointer items-center justify-center gap-1 bg-black/75 py-1 text-[10px] text-white"
                 >
-                  <Image
-                    src={image}
-                    alt={`Vehicle image ${index + 1}`}
-                    width={80}
-                    height={80}
-                    unoptimized
-                    className="size-full object-cover"
+                  <Star
+                    aria-hidden="true"
+                    className="size-3"
+                    fill={index === 0 ? "currentColor" : "none"}
                   />
-                  <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/75 py-1 text-[10px] text-white">
-                    <Star
-                      aria-hidden="true"
-                      className="size-3"
-                      fill={index === 0 ? "currentColor" : "none"}
-                    />
-                    {index === 0 ? "Main" : "Set main"}
-                  </span>
+                  {index === 0 ? "Main" : "Set main"}
                 </button>
                 <button
                   type="button"
@@ -885,6 +1059,16 @@ function EditVehicleForm({
             </p>
           )}
         </div>
+        {previewIndex !== null && images[previewIndex] && (
+          <ImageLightbox
+            images={images.map((src, index) => ({
+              src,
+              alt: `${vehicle.brand} ${vehicle.model}, photo ${index + 1}`,
+            }))}
+            initialIndex={previewIndex}
+            onClose={() => setPreviewIndex(null)}
+          />
+        )}
         {error && (
           <DismissibleNotice
             role="alert"
@@ -912,6 +1096,65 @@ function EditVehicleForm({
           </button>
         </footer>
       </form>
+      {publishWarningOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4">
+          <button
+            type="button"
+            aria-label="Cancel publishing"
+            onClick={() => setPublishWarningOpen(false)}
+            className="absolute inset-0 size-full"
+          />
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="publish-vehicle-warning-title"
+            aria-describedby="publish-vehicle-warning-description"
+            className="relative z-10 w-full max-w-md rounded-2xl border border-amber-700/60 bg-zinc-950 p-6 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-5 shrink-0 text-amber-400"
+              />
+              <div>
+                <h2
+                  id="publish-vehicle-warning-title"
+                  className="font-semibold text-zinc-100"
+                >
+                  Publish this vehicle?
+                </h2>
+                <p
+                  id="publish-vehicle-warning-description"
+                  className="mt-2 text-sm leading-6 text-zinc-300"
+                >
+                  This vehicle is marked as belonging to someone else.
+                  Publishing it will transfer ownership to your account and use
+                  your account showroom and contact information.
+                </p>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setPublishWarningOpen(false)}
+                className="rounded-xl border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-800"
+              >
+                Keep private
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPublishWarningOpen(false);
+                  updateVisibility(true);
+                }}
+                className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-accent/90"
+              >
+                Publish and transfer
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -922,7 +1165,7 @@ export default function VehicleManagementPanel({
   modes,
   ranges,
   isAdmin,
-  userId,
+  accountDealership,
 }: {
   initialVehicles: VehicleListing[];
   showrooms: string[];
@@ -934,11 +1177,14 @@ export default function VehicleManagementPanel({
     maxMileage: number;
   };
   isAdmin: boolean;
-  userId: number;
+  accountDealership: string;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [showroom, setShowroom] = useState("");
+  const [listingFilter, setListingFilter] = useState<
+    "ALL" | "PRIVATE" | "PUBLIC"
+  >("ALL");
   const [isAdding, setIsAdding] = useState(false);
   const [duplicateNotice, setDuplicateNotice] = useState<string | undefined>();
   const [duplicateVehicle, setDuplicateVehicle] =
@@ -956,7 +1202,7 @@ export default function VehicleManagementPanel({
 
   const visibleVehicles = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    return initialVehicles.filter((vehicle) => {
+    const filteredVehicles = initialVehicles.filter((vehicle) => {
       const matchesSearch =
         !query ||
         [
@@ -967,9 +1213,23 @@ export default function VehicleManagementPanel({
         ].some((value) => value.toLocaleLowerCase().includes(query)) ||
         String(vehicle.serialNumber ?? "").includes(query);
       const matchesShowroom = showroom === "" || vehicle.showroom === showroom;
-      return matchesSearch && matchesShowroom;
+      const matchesListing =
+        listingFilter === "ALL" ||
+        (listingFilter === "PRIVATE"
+          ? vehicle.isPublic === false
+          : vehicle.isPublic !== false);
+      return matchesSearch && matchesShowroom && matchesListing;
     });
-  }, [initialVehicles, search, showroom]);
+    if (listingFilter === "ALL") {
+      filteredVehicles.sort(
+        (first, second) =>
+          Number(first.isPublic !== false) - Number(second.isPublic !== false),
+      );
+    }
+    return filteredVehicles;
+  }, [initialVehicles, listingFilter, search, showroom]);
+  const hasActiveFilters =
+    search.trim() !== "" || showroom !== "" || listingFilter !== "ALL";
 
   function handleCreated() {
     setIsAdding(false);
@@ -1159,30 +1419,17 @@ export default function VehicleManagementPanel({
             </div>
           )}
           emptyMessage={
-            search || showroom !== ""
+            hasActiveFilters
               ? "No vehicles match this search."
               : "No vehicles have been added yet."
           }
           emptyDescription={
-            search || showroom !== ""
-              ? "Try changing your search or showroom filter."
+            hasActiveFilters
+              ? "Try changing your search, showroom, or listing filter."
               : "Create a listing"
           }
           toolbarStart={
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <label className="relative min-w-0 flex-1">
-                <Search
-                  aria-hidden="true"
-                  className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500"
-                />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search"
-                  className="w-full min-w-40 rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pl-10 pr-3 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-accent/70"
-                />
-              </label>
               {isAdmin && (
                 <label className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-300 px-3 text-sm text-zinc-400">
                   <SlidersHorizontal
@@ -1206,6 +1453,46 @@ export default function VehicleManagementPanel({
                   </select>
                 </label>
               )}
+              <label className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 text-sm text-zinc-300">
+                <span className="sr-only">Filter by listing visibility</span>
+                <select
+                  value={listingFilter}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (
+                      value === "ALL" ||
+                      value === "PRIVATE" ||
+                      value === "PUBLIC"
+                    ) {
+                      setListingFilter(value);
+                    }
+                  }}
+                  className="min-h-10 bg-transparent pr-2 outline-none"
+                >
+                  <option value="ALL" className="bg-zinc-900">
+                    All listings
+                  </option>
+                  <option value="PRIVATE" className="bg-zinc-900">
+                    Private listings
+                  </option>
+                  <option value="PUBLIC" className="bg-zinc-900">
+                    Public listings
+                  </option>
+                </select>
+              </label>
+              <label className="relative min-w-0 flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500"
+                />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search"
+                  className="w-full min-w-40 rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pl-10 pr-3 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-accent/70"
+                />
+              </label>
             </div>
           }
         />
@@ -1213,7 +1500,6 @@ export default function VehicleManagementPanel({
 
       {isAdding && (
         <VehicleForm
-          userId={userId}
           modes={modes}
           {...ranges}
           onClose={() => setIsAdding(false)}
@@ -1228,7 +1514,7 @@ export default function VehicleManagementPanel({
       {editingVehicle && (
         <EditVehicleForm
           vehicle={editingVehicle}
-          userId={userId}
+          accountDealership={accountDealership}
           modes={modes}
           {...ranges}
           onClose={() => setEditingVehicle(null)}

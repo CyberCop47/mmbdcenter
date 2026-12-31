@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Red_Rose } from "next/font/google";
 import Script from "next/script";
+import { Suspense } from "react";
+import NavigationProgress from "@/components/universal/navigation-progress";
 import { PriceVisibilityProvider } from "@/components/universal/price-visibility-provider";
 import { SiteBrandingProvider } from "@/components/universal/site-branding-provider";
 import {
@@ -28,6 +30,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Script id="theme-init" strategy="beforeInteractive">
           {`try { document.documentElement.dataset.theme = localStorage.getItem("${themeStorageKey}") === "light" ? "light" : "dark"; } catch { document.documentElement.dataset.theme = "dark"; }`}
         </Script>
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
         <ThemeProvider>
           <SiteBrandingProvider>
             <PriceVisibilityProvider>{children}</PriceVisibilityProvider>

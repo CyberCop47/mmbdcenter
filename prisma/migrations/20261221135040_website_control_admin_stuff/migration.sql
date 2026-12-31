@@ -1,2 +1,1 @@
--- AlterTable
-ALTER TABLE "SiteSettings" ALTER COLUMN "updatedAt" DROP DEFAULT;
+-- SiteSettings is created by the following migration; adjust its default there.

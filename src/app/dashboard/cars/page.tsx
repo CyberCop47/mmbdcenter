@@ -46,6 +46,8 @@ async function ManageCarsContent() {
         images: true,
         originalImages: true,
         showroom: true,
+        contactOwner: true,
+        privateOwnerPhone: true,
         auctionSheets: true,
         auctionSheetOriginals: true,
         ownerId: true,
@@ -113,7 +115,7 @@ async function ManageCarsContent() {
       modes={modes}
       ranges={settings}
       isAdmin={user.role === "ADMIN"}
-      userId={user.id}
+      accountDealership={user.dealership}
     />
   );
 }

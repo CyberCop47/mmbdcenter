@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
-import { inspectBlob, isOwnedBlobUrl } from "@/lib/blob-storage";
 import { getCurrentUser } from "@/lib/current-user";
-import { deleteUnusedBlobUrls } from "@/lib/delete-unused-blobs";
+import {
+  deleteUnusedMediaFiles,
+  inspectMediaFiles,
+  isMediaUploadedBy,
+  MAX_VEHICLE_MEDIA_SIZE,
+  MediaValidationError,
+} from "@/lib/local-media";
 import { permanentlyDeleteVehicle } from "@/lib/permanently-delete-vehicle";
 import { prisma } from "@/lib/prisma";
 import { recordVehicleActivity } from "@/lib/vehicle-activity";
@@ -21,6 +26,9 @@ type VehicleUpdate = {
   isPublic?: boolean;
   description?: string;
   showroom?: string;
+  contactOwner?: "ME" | "OTHER";
+  privateOwnerPhone?: string | null;
+  ownerId?: number;
   images?: string[];
   originalImages?: string[];
   auctionSheets?: string[];
@@ -57,6 +65,11 @@ async function getAuthorizedVehicle(uid: string) {
       id: true,
       uid: true,
       ownerId: true,
+      isPublic: true,
+      showroom: true,
+      owner: { select: { dealership: true } },
+      contactOwner: true,
+      privateOwnerPhone: true,
       brand: true,
       model: true,
       engineCc: true,
@@ -108,7 +121,6 @@ export async function PATCH(
     ["color", 60],
     ["auctionGrade", 30],
     ["chassisNumber", 80],
-    ["showroom", 120],
   ] as const;
   for (const [field, maxLength] of stringFields) {
     if (Object.hasOwn(values, field)) {
@@ -151,6 +163,67 @@ export async function PATCH(
       return errorResponse("isPublic must be a boolean", 400);
     }
     data.isPublic = values.isPublic;
+  }
+  const desiredIsPublic = data.isPublic ?? access.vehicle.isPublic;
+  const requestedContactOwner = Object.hasOwn(values, "contactOwner")
+    ? values.contactOwner
+    : access.vehicle.contactOwner;
+  if (requestedContactOwner !== "ME" && requestedContactOwner !== "OTHER") {
+    return errorResponse("contactOwner must be ME or OTHER", 400);
+  }
+  if (desiredIsPublic) {
+    data.contactOwner = "ME";
+    data.privateOwnerPhone = null;
+    if (!access.vehicle.isPublic) {
+      const dealership = access.user.dealership.trim();
+      if (!dealership || dealership.length > 120) {
+        return errorResponse(
+          "Your account must have a valid showroom before publishing this vehicle",
+          409,
+        );
+      }
+      data.ownerId = access.user.id;
+      data.showroom = dealership;
+    } else {
+      data.showroom =
+        access.vehicle.owner?.dealership.trim() || access.vehicle.showroom;
+    }
+  } else {
+    data.contactOwner = requestedContactOwner;
+    if (requestedContactOwner === "OTHER") {
+      const showroom = validString(
+        Object.hasOwn(values, "showroom")
+          ? values.showroom
+          : access.vehicle.showroom,
+        120,
+      );
+      const phoneValue = Object.hasOwn(values, "privateOwnerPhone")
+        ? values.privateOwnerPhone
+        : access.vehicle.privateOwnerPhone;
+      const phone = typeof phoneValue === "string" ? phoneValue.trim() : "";
+      if (
+        !showroom ||
+        !/^[+\d()\s.-]{7,30}$/.test(phone) ||
+        phone.replace(/\D/g, "").length < 7
+      ) {
+        return errorResponse(
+          "Private listings with another owner need a valid showroom and phone number",
+          400,
+        );
+      }
+      data.showroom = showroom;
+      data.privateOwnerPhone = phone;
+    } else {
+      const dealership = access.user.dealership.trim();
+      if (!dealership || dealership.length > 120) {
+        return errorResponse(
+          "Your account must have a valid showroom before listing privately",
+          409,
+        );
+      }
+      data.showroom = dealership;
+      data.privateOwnerPhone = null;
+    }
   }
   if (data.price !== undefined || data.mileage !== undefined) {
     const settings = await prisma.siteSettings.findUniqueOrThrow({
@@ -248,8 +321,8 @@ export async function PATCH(
       }
       if (existingOriginals.get(image) === originalImage) return true;
       const isOwnedPair =
-        isOwnedBlobUrl(image, access.user.id, "vehicle-media") &&
-        isOwnedBlobUrl(originalImage, access.user.id, "vehicle-media");
+        isMediaUploadedBy(image, access.user.id) &&
+        isMediaUploadedBy(originalImage, access.user.id);
       if (isOwnedPair) {
         newMediaUrls.add(image);
         newMediaUrls.add(originalImage);
@@ -263,14 +336,10 @@ export async function PATCH(
       );
     }
     try {
-      const metadata = await Promise.all(
-        [...newMediaUrls].map((image) =>
-          inspectBlob(image, "vehicle-media", access.user.id),
-        ),
-      );
+      const metadata = await inspectMediaFiles([...newMediaUrls]);
       if (
         metadata.reduce((total, image) => total + image.size, 0) >
-        100 * 1024 * 1024
+        MAX_VEHICLE_MEDIA_SIZE
       ) {
         return errorResponse(
           "New vehicle photos together must be under 100 MB",
@@ -283,7 +352,7 @@ export async function PATCH(
         error instanceof Error
           ? error.message
           : "Could not verify uploaded vehicle images",
-        400,
+        error instanceof MediaValidationError ? 400 : 500,
       );
     }
     data.images = images;
@@ -338,7 +407,7 @@ export async function PATCH(
     );
     let cleanupWarning: string | undefined;
     try {
-      await deleteUnusedBlobUrls(removedImages);
+      await deleteUnusedMediaFiles(removedImages);
     } catch (cleanupError) {
       console.error("Could not clean up removed vehicle images", cleanupError);
       cleanupWarning = "Some removed photos could not be deleted from storage.";

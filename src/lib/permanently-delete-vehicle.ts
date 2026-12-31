@@ -1,4 +1,4 @@
-import { deleteUnusedBlobUrls } from "@/lib/delete-unused-blobs";
+import { deleteUnusedMediaFiles } from "@/lib/local-media";
 import { prisma } from "@/lib/prisma";
 import { recordVehicleActivity } from "@/lib/vehicle-activity";
 
@@ -10,7 +10,7 @@ export async function permanentlyDeleteVehicle(
   uid: string,
   condition: DeleteCondition = { kind: "manual" },
 ) {
-  const mediaUrls = await prisma.$transaction(async (transaction) => {
+  const mediaFiles = await prisma.$transaction(async (transaction) => {
     const vehicle = await transaction.vehicle.findUnique({
       where: { uid },
       include: {
@@ -73,9 +73,9 @@ export async function permanentlyDeleteVehicle(
     ];
   });
 
-  if (!mediaUrls) return { deleted: false, cleanupWarning: false };
+  if (!mediaFiles) return { deleted: false, cleanupWarning: false };
   try {
-    await deleteUnusedBlobUrls(mediaUrls);
+    await deleteUnusedMediaFiles(mediaFiles);
     return { deleted: true, cleanupWarning: false };
   } catch (error) {
     console.error(

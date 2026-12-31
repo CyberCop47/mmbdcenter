@@ -1,0 +1,11 @@
+services:
+  imgproxy:
+    image: ghcr.io/imgproxy/imgproxy:latest
+    restart: unless-stopped
+    environment:
+      IMGPROXY_KEY: ${IMGPROXY_KEY:?Set IMGPROXY_KEY in the deployment environment}
+      IMGPROXY_SALT: ${IMGPROXY_SALT:?Set IMGPROXY_SALT in the deployment environment}
+      IMGPROXY_ALLOWED_SOURCES: ${IMGPROXY_ALLOWED_SOURCES:?Set IMGPROXY_ALLOWED_SOURCES in the deployment environment}
+      IMGPROXY_MAX_RESULT_DIMENSION: "2000"
+    ports:
+      - "127.0.0.1:8080:8080"

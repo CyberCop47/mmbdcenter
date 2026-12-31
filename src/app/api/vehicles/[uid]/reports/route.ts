@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
-import { inspectBlob, isOwnedBlobUrl } from "@/lib/blob-storage";
 import { getCurrentUser } from "@/lib/current-user";
+import {
+  inspectMediaFiles,
+  isMediaUploadedBy,
+  MediaValidationError,
+} from "@/lib/local-media";
 import { prisma } from "@/lib/prisma";
 import { recordVehicleActivity } from "@/lib/vehicle-activity";
 
@@ -89,25 +93,19 @@ export async function POST(
   ) {
     return errorResponse("Upload no more than 5 image or PDF proof files", 400);
   }
-  if (
-    !proofFiles.every((url) => isOwnedBlobUrl(url, user.id, "report-evidence"))
-  ) {
+  if (!proofFiles.every((filename) => isMediaUploadedBy(filename, user.id))) {
     return errorResponse("Proof files must be uploaded to your account", 400);
   }
 
   let totalSize = 0;
   try {
-    const metadata = await Promise.all(
-      [...new Set(proofFiles)].map((url) =>
-        inspectBlob(url, "report-evidence", user.id),
-      ),
-    );
+    const metadata = await inspectMediaFiles(proofFiles);
     totalSize = metadata.reduce((sum, file) => sum + file.size, 0);
   } catch (error) {
     console.error("Could not verify uploaded report evidence", error);
     return errorResponse(
       error instanceof Error ? error.message : "Could not verify proof files",
-      400,
+      error instanceof MediaValidationError ? 400 : 500,
     );
   }
   if (totalSize > MAX_PROOF_TOTAL_SIZE) {

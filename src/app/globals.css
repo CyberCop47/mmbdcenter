@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+@keyframes navigation-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
 :root {
   color-scheme: dark;
   --app-background: #0b1220;
@@ -312,22 +321,8 @@ textarea::placeholder {
   animation: dashboard-drawer-in 200ms ease-out;
 }
 
-@keyframes vehicle-image-preview-in {
-  from {
-    transform: scale(0.9);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-
-.vehicle-image-preview-enter {
-  animation: vehicle-image-preview-in 300ms ease-out both;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .dashboard-drawer-enter,
-  .vehicle-image-preview-enter {
+  .dashboard-drawer-enter {
     animation: none;
   }
 }

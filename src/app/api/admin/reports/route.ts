@@ -35,15 +35,7 @@ export async function GET() {
     },
   });
   return NextResponse.json(
-    {
-      reports: reports.map((report) => ({
-        ...report,
-        proofFiles: report.proofFiles.map((file, index) => {
-          const extension = file.split(".").at(-1)?.toLowerCase() || "bin";
-          return `proof-${index}.${extension}`;
-        }),
-      })),
-    },
+    { reports },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

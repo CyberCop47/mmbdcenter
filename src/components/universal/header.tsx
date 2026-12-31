@@ -12,7 +12,6 @@ import {
   Sun,
   UserRound,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -211,15 +210,13 @@ export default function Header({ userName }: HeaderProps) {
         aria-label={`${siteName} dashboard`}
         className="group flex min-w-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        <Image
+        <img
           src={logoUrl}
           alt=""
           aria-hidden="true"
           width={112}
           height={40}
           className="h-10 w-28 shrink-0 object-cover"
-          unoptimized
-          priority
         />
       </Link>
 

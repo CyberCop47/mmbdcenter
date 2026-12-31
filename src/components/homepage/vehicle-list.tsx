@@ -14,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import VehicleShareButton from "@/components/homepage/vehicle-share-button";
 import { usePriceVisibility } from "@/components/universal/price-visibility-provider";
+import { getMediaUrl } from "@/lib/media-url";
 import type { VehicleListing } from "@/lib/vehicle";
 
 const currency = new Intl.NumberFormat("en-BD", {
@@ -246,7 +247,7 @@ function VehicleImage({
 }) {
   return vehicle.images[0] ? (
     <Image
-      src={vehicle.images[0]}
+      src={getMediaUrl(vehicle.images[0], "thumbnail")}
       alt={`${vehicle.brand} ${vehicle.model}`}
       className={className}
       width={640}
@@ -279,49 +280,6 @@ function getArchiveLabel(vehicle: VehicleListing) {
 
 function VehicleImagePreview({ vehicle }: { vehicle: VehicleListing }) {
   const [open, setOpen] = useState(false);
-  const [hoverPosition, setHoverPosition] = useState<{
-    left: number;
-    top: number;
-  } | null>(null);
-  const hoverButtonRef = useRef<HTMLButtonElement>(null);
-
-  const updateHoverPosition = useCallback((button: HTMLButtonElement) => {
-    const bounds = button.getBoundingClientRect();
-    const previewSize = 120;
-    setHoverPosition({
-      left: Math.max(
-        8,
-        Math.min(
-          bounds.left + bounds.width / 2 - previewSize / 2,
-          window.innerWidth - previewSize - 8,
-        ),
-      ),
-      top: Math.max(
-        8,
-        Math.min(
-          bounds.top + bounds.height / 2 - previewSize / 2,
-          window.innerHeight - previewSize - 8,
-        ),
-      ),
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!hoverPosition) return;
-
-    function updateOnLayoutChange() {
-      if (hoverButtonRef.current) {
-        updateHoverPosition(hoverButtonRef.current);
-      }
-    }
-
-    window.addEventListener("resize", updateOnLayoutChange);
-    window.addEventListener("scroll", updateOnLayoutChange, true);
-    return () => {
-      window.removeEventListener("resize", updateOnLayoutChange);
-      window.removeEventListener("scroll", updateOnLayoutChange, true);
-    };
-  }, [hoverPosition, updateHoverPosition]);
 
   useEffect(() => {
     if (!open) return;
@@ -346,38 +304,16 @@ function VehicleImagePreview({ vehicle }: { vehicle: VehicleListing }) {
   return (
     <>
       <button
-        ref={hoverButtonRef}
         type="button"
         aria-label={`View image of ${vehicle.brand} ${vehicle.model}`}
         onClick={() => setOpen(true)}
-        onMouseEnter={(event) => updateHoverPosition(event.currentTarget)}
-        onMouseLeave={() => setHoverPosition(null)}
-        onFocus={(event) => updateHoverPosition(event.currentTarget)}
-        onBlur={() => setHoverPosition(null)}
-        className="block size-full cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="relative z-0 block size-full cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent hover:z-20"
       >
         <VehicleImage
           vehicle={vehicle}
-          className="relative z-0 size-full rounded-lg object-cover"
+          className="size-full rounded-lg object-cover hover:scale-150"
         />
       </button>
-      {hoverPosition &&
-        createPortal(
-          <Image
-            src={vehicle.images[0]}
-            alt=""
-            aria-hidden="true"
-            className="vehicle-image-preview-enter pointer-events-none fixed z-[60] size-[120px] rounded-lg border border-zinc-500/80 object-cover shadow-2xl"
-            width={640}
-            height={400}
-            unoptimized
-            style={{
-              left: hoverPosition.left,
-              top: hoverPosition.top,
-            }}
-          />,
-          document.body,
-        )}
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <button
@@ -393,7 +329,7 @@ function VehicleImagePreview({ vehicle }: { vehicle: VehicleListing }) {
             className="relative z-10 flex max-h-[90vh] max-w-[90vw] items-center justify-center"
           >
             <Image
-              src={vehicle.images[0]}
+              src={getMediaUrl(vehicle.images[0], "large")}
               alt={`${vehicle.brand} ${vehicle.model}`}
               width={1600}
               height={1200}
@@ -446,10 +382,12 @@ function VehicleCard({
             )}
           </span>
         </button>
-        <VehicleShareButton
-          uid={vehicle.uid}
-          className="absolute right-3 top-3"
-        />
+        {vehicle.isPublic !== false && (
+          <VehicleShareButton
+            uid={vehicle.uid}
+            className="absolute right-3 top-3"
+          />
+        )}
       </div>
       <button
         type="button"
@@ -567,7 +505,11 @@ function VehicleRow({
         <div
           key={key}
           style={{ maxWidth: VEHICLE_COLUMN_CONTENT_LIMITS[key] }}
-          className={`min-w-0 justify-self-center overflow-hidden ${
+          className={`min-w-0 justify-self-center ${
+            key === "image"
+              ? "relative z-0 overflow-visible hover:z-20"
+              : "overflow-hidden"
+          } ${
             key === "serial" || key === "price"
               ? "font-semibold text-zinc-100"
               : ""
@@ -671,7 +613,7 @@ export function VehicleDetailDialog({
     details.push(["Description", vehicle.description]);
   }
   const galleryImages = vehicle.images.map((src) => ({
-    src,
+    src: getMediaUrl(src, "large"),
     label: "Vehicle image",
   }));
   const activeImageIndex = Math.min(activeImage, galleryImages.length - 1);
@@ -805,7 +747,7 @@ export function VehicleDetailDialog({
             <div className="mt-3 grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
               <div className="relative min-h-48 overflow-hidden rounded-xl bg-white">
                 <Image
-                  src={activeSheet}
+                  src={getMediaUrl(activeSheet, "large")}
                   alt={`Auction sheet page ${activeSheetIndex + 1}`}
                   className="max-h-[55vh] w-full object-contain"
                   width={960}
@@ -829,7 +771,7 @@ export function VehicleDetailDialog({
                     }`}
                   >
                     <Image
-                      src={sheet}
+                      src={getMediaUrl(sheet, "thumbnail")}
                       alt=""
                       className="size-full object-cover"
                       width={80}

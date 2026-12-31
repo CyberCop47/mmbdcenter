@@ -13,7 +13,7 @@ export function proxy(request: NextRequest) {
   const isVehicleShareLink = /^\/share\/[A-Za-z0-9_-]{43}$/.test(pathname);
 
   const publicPaths = new Set([
-    "/logo.svg",
+    "/logo.png",
     "/login",
     "/activate",
     "/forget",

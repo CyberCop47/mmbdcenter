@@ -13,6 +13,8 @@ CREATE TABLE "SiteSettings" (
 INSERT INTO "SiteSettings" ("id", "siteName")
 VALUES (1, 'Nitrous Auto');
 
+ALTER TABLE "SiteSettings" ALTER COLUMN "updatedAt" DROP DEFAULT;
+
 CREATE TABLE "VehicleMode" (
   "id" SERIAL NOT NULL,
   "name" VARCHAR(40) NOT NULL,

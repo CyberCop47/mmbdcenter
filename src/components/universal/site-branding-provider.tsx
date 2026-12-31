@@ -19,7 +19,7 @@ const SiteBrandingContext = createContext<SiteBranding | null>(null);
 
 export function SiteBrandingProvider({ children }: { children: ReactNode }) {
   const [siteName, setSiteName] = useState("Nitrous Auto");
-  const [logoUrl, setLogoUrl] = useState("/logo.svg");
+  const logoUrl = "/logo.png";
 
   const refresh = useCallback(async () => {
     try {
@@ -36,16 +36,10 @@ export function SiteBrandingProvider({ children }: { children: ReactNode }) {
         throw new Error("Could not load website branding.");
       }
       const settings = payload.settings;
-      if (
-        !("siteName" in settings) ||
-        typeof settings.siteName !== "string" ||
-        !("logoUrl" in settings) ||
-        (typeof settings.logoUrl !== "string" && settings.logoUrl !== null)
-      ) {
+      if (!("siteName" in settings) || typeof settings.siteName !== "string") {
         throw new Error("The website branding response is invalid.");
       }
       setSiteName(settings.siteName);
-      setLogoUrl(settings.logoUrl || "/logo.svg");
     } catch (error) {
       console.error("Could not refresh website branding", error);
     }

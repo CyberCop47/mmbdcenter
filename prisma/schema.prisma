@@ -43,6 +43,11 @@ enum VehicleSaleStatus {
   DECLINED
 }
 
+enum VehicleContactOwner {
+  ME
+  OTHER
+}
+
 model User {
   id                      Int               @id @default(autoincrement())
   phone                   String            @unique
@@ -77,14 +82,13 @@ model User {
 }
 
 model SiteSettings {
-  id          Int      @id @default(1)
-  siteName    String   @db.VarChar(80)
-  logoUrl     String?  @db.VarChar(2048)
-  minPrice    Int      @default(0)
-  maxPrice    Int      @default(2000000000)
-  minMileage  Int      @default(0)
-  maxMileage  Int      @default(2000000)
-  updatedAt   DateTime @updatedAt
+  id         Int      @id @default(1)
+  siteName   String   @db.VarChar(80)
+  minPrice   Int      @default(0)
+  maxPrice   Int      @default(2000000000)
+  minMileage Int      @default(0)
+  maxMileage Int      @default(2000000)
+  updatedAt  DateTime @updatedAt
 }
 
 model VehicleMode {
@@ -133,6 +137,8 @@ model Vehicle {
   showroom              String              @db.VarChar(120)
   auctionSheets         String[]            @default([])
   auctionSheetOriginals String[]            @default([])
+  contactOwner          VehicleContactOwner @default(ME)
+  privateOwnerPhone     String?             @db.VarChar(30)
   ownerId               Int?
   soldById              Int?
   isSold                Boolean             @default(false)

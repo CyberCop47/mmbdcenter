@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { inspectBlob, isOwnedBlobUrl } from "@/lib/blob-storage";
 import { getCurrentUser } from "@/lib/current-user";
-import { deleteUnusedBlobUrls } from "@/lib/delete-unused-blobs";
 import { prisma } from "@/lib/prisma";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,7 +29,6 @@ export async function PATCH(request: Request) {
 
   const data: {
     siteName?: string;
-    logoUrl?: string | null;
     minPrice?: number;
     maxPrice?: number;
     minMileage?: number;
@@ -50,29 +47,6 @@ export async function PATCH(request: Request) {
     }
     data.siteName = body.siteName.trim();
   }
-  if (Object.hasOwn(body, "logoUrl")) {
-    if (body.logoUrl !== null && typeof body.logoUrl !== "string") {
-      return errorResponse("Logo URL is invalid", 400);
-    }
-    if (typeof body.logoUrl === "string") {
-      if (!isOwnedBlobUrl(body.logoUrl, user.id, "site-logo")) {
-        return errorResponse("Logo must be uploaded from this account", 400);
-      }
-      try {
-        await inspectBlob(body.logoUrl, "site-logo", user.id);
-      } catch (error) {
-        console.error("Could not verify uploaded website logo", error);
-        return errorResponse(
-          error instanceof Error
-            ? error.message
-            : "Could not verify website logo",
-          400,
-        );
-      }
-    }
-    data.logoUrl = body.logoUrl;
-  }
-
   const bounds = [
     ["minPrice", 0, 2_000_000_000],
     ["maxPrice", 0, 2_000_000_000],
@@ -126,28 +100,13 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const previous = await prisma.siteSettings.findUniqueOrThrow({
-      where: { id: 1 },
-      select: { logoUrl: true },
-    });
     const settings = await prisma.siteSettings.update({
       where: { id: 1 },
       data,
     });
-
-    let cleanupWarning: string | undefined;
-    if (previous.logoUrl && previous.logoUrl !== settings.logoUrl) {
-      try {
-        await deleteUnusedBlobUrls([previous.logoUrl]);
-      } catch (error) {
-        console.error("Could not remove the previous website logo", error);
-        cleanupWarning = "The previous logo could not be removed from storage.";
-      }
-    }
     return NextResponse.json({
       success: true,
       settings,
-      ...(cleanupWarning ? { cleanupWarning } : {}),
     });
   } catch (error) {
     console.error("Could not update website settings", error);

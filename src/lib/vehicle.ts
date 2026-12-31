@@ -24,6 +24,8 @@ export type VehicleListing = {
   images: string[];
   originalImages: string[];
   showroom: string;
+  contactOwner?: "ME" | "OTHER";
+  privateOwnerPhone?: string | null;
   auctionSheets: string[];
   auctionSheetOriginals: string[];
   ownerId: number | null;

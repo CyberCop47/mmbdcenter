@@ -92,7 +92,7 @@ export default function ActivatePage() {
   }
 
   return (
-    <section className="w-full max-w-2xl rounded-3xl border border-outline bg-surface p-6 shadow-xl shadow-slate-950/5 sm:p-9">
+    <section className="w-full max-w-lg rounded-3xl border border-outline bg-surface p-6 shadow-xl shadow-slate-950/5 sm:p-9">
       <header className="mb-8 text-center">
         <AuthBrand />
         <h1 className="mt-6 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
@@ -105,7 +105,7 @@ export default function ActivatePage() {
       </header>
 
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-4">
           <AuthField
             id="name"
             label="Your name"
@@ -134,7 +134,6 @@ export default function ActivatePage() {
           <AuthField
             id="activationCode"
             label="Activation code"
-            wide
             required
             maxLength={43}
             value={activationCode}

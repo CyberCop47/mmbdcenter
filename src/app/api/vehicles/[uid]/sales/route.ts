@@ -39,9 +39,13 @@ export async function POST(
     !vehicle ||
     vehicle.isSold ||
     vehicle.isRemoved ||
+    !vehicle.isPublic ||
     vehicle.ownerId === null
   ) {
-    return errorResponse("This vehicle cannot be marked as sold", 409);
+    return errorResponse(
+      "Private or archived vehicles cannot be marked as sold",
+      409,
+    );
   }
   if (
     !vehicle.isPublic &&

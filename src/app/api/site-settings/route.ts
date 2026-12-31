@@ -8,7 +8,6 @@ export async function GET() {
         where: { id: 1 },
         select: {
           siteName: true,
-          logoUrl: true,
           minPrice: true,
           maxPrice: true,
           minMileage: true,

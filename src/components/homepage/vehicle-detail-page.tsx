@@ -6,8 +6,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import VehicleShareButton from "@/components/homepage/vehicle-share-button";
+import ImageLightbox from "@/components/universal/image-lightbox";
 import { usePriceVisibility } from "@/components/universal/price-visibility-provider";
-import { deleteUploadedBlobs, uploadBlobFile } from "@/lib/client-blob-upload";
+import {
+  deleteUploadedMedia,
+  uploadMediaFile,
+} from "@/lib/client-media-upload";
+import { getMediaUrl } from "@/lib/media-url";
 import type { VehicleListing } from "@/lib/vehicle";
 
 const currency = new Intl.NumberFormat("en-BD", {
@@ -40,12 +45,16 @@ export default function VehicleDetailPage({
   const { pricesVisible } = usePriceVisibility();
   const [activePhoto, setActivePhoto] = useState(0);
   const [activeSheet, setActiveSheet] = useState(0);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{
+    images: { src: string; alt: string }[];
+    initialIndex: number;
+  } | null>(null);
   const vehiclePhotoStripRef = useRef<HTMLDivElement>(null);
   const photoDragRef = useRef<{
     startX: number;
     startScrollLeft: number;
     didDrag: boolean;
+    pointerId: number;
   } | null>(null);
   const suppressPhotoClickRef = useRef(false);
   const [contactDialog, setContactDialog] = useState<
@@ -62,6 +71,15 @@ export default function VehicleDetailPage({
   const [working, setWorking] = useState(false);
   const isOwner = vehicle.ownerId === currentUserId;
   const canManage = isOwner || isAdmin;
+  const contactPhone =
+    vehicle.isPublic === false && vehicle.contactOwner === "OTHER"
+      ? vehicle.privateOwnerPhone
+      : vehicle.owner?.phone;
+  const canContactOwner =
+    !!vehicle.owner &&
+    !!contactPhone &&
+    (!isOwner ||
+      (vehicle.isPublic === false && vehicle.contactOwner === "OTHER"));
   const hasPendingSales = pendingSales.length > 0;
   const hasMyPendingSale = pendingSales.some(
     (sale) => sale.requester.id === currentUserId,
@@ -69,7 +87,7 @@ export default function VehicleDetailPage({
 
   async function copyOwnerPhone() {
     try {
-      await navigator.clipboard.writeText(vehicle.owner?.phone ?? "");
+      await navigator.clipboard.writeText(contactPhone ?? "");
       setPhoneCopyStatus("Phone number copied.");
     } catch {
       setPhoneCopyStatus(
@@ -119,9 +137,7 @@ export default function VehicleDetailPage({
     const uploadedUrls: string[] = [];
     try {
       for (const file of reportFiles) {
-        uploadedUrls.push(
-          await uploadBlobFile(file, currentUserId, "report-evidence"),
-        );
+        uploadedUrls.push(await uploadMediaFile(file));
       }
       const response = await fetch(`/api/vehicles/${vehicle.uid}/reports`, {
         method: "POST",
@@ -167,7 +183,7 @@ export default function VehicleDetailPage({
     } catch (submitError) {
       if (uploadedUrls.length > 0) {
         try {
-          await deleteUploadedBlobs(uploadedUrls);
+          await deleteUploadedMedia(uploadedUrls);
         } catch (cleanupError) {
           console.error(
             "Could not clean up report evidence uploads",
@@ -255,9 +271,11 @@ export default function VehicleDetailPage({
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {!vehicle.isSold && !vehicle.isRemoved && (
-              <VehicleShareButton uid={vehicle.uid} large showLabel />
-            )}
+            {!vehicle.isSold &&
+              !vehicle.isRemoved &&
+              vehicle.isPublic !== false && (
+                <VehicleShareButton uid={vehicle.uid} large showLabel />
+              )}
             {!isOwner && !vehicle.isSold && !vehicle.isRemoved && (
               <button
                 type="button"
@@ -293,17 +311,28 @@ export default function VehicleDetailPage({
         )}
 
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(15rem,0.8fr)_minmax(20rem,1.3fr)_minmax(20rem,1fr)]">
-          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+          <section className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
             <h2 className="mb-3 font-semibold">Auction sheet</h2>
             {vehicle.auctionSheets.length > 0 ? (
               <>
                 <button
                   type="button"
-                  onClick={() => setPreview(vehicle.auctionSheets[activeSheet])}
+                  onClick={() =>
+                    setPreview({
+                      images: vehicle.auctionSheets.map((src, index) => ({
+                        src: getMediaUrl(src, "large"),
+                        alt: `Auction sheet ${index + 1}`,
+                      })),
+                      initialIndex: activeSheet,
+                    })
+                  }
                   className="block w-full cursor-zoom-in overflow-hidden rounded-xl bg-black"
                 >
                   <Image
-                    src={vehicle.auctionSheets[activeSheet]}
+                    src={getMediaUrl(
+                      vehicle.auctionSheets[activeSheet],
+                      "large",
+                    )}
                     alt={`Auction sheet ${activeSheet + 1}`}
                     width={900}
                     height={1200}
@@ -312,7 +341,7 @@ export default function VehicleDetailPage({
                   />
                 </button>
                 {vehicle.auctionSheets.length > 1 && (
-                  <div className="mt-3 flex gap-2 overflow-x-auto">
+                  <div className="mt-3 flex min-w-0 max-w-full touch-pan-x gap-2 overflow-x-auto overflow-y-hidden pb-1">
                     {vehicle.auctionSheets.map((sheet, index) => (
                       <button
                         key={sheet}
@@ -327,7 +356,7 @@ export default function VehicleDetailPage({
                         }`}
                       >
                         <Image
-                          src={sheet}
+                          src={getMediaUrl(sheet, "thumbnail")}
                           alt=""
                           width={56}
                           height={56}
@@ -350,12 +379,20 @@ export default function VehicleDetailPage({
             <h2 className="mb-3 font-semibold">Vehicle photos</h2>
             <button
               type="button"
-              onClick={() => setPreview(vehicle.images[activePhoto] ?? null)}
+              onClick={() =>
+                setPreview({
+                  images: vehicle.images.map((src, index) => ({
+                    src: getMediaUrl(src, "large"),
+                    alt: `${vehicle.brand} ${vehicle.model}, photo ${index + 1}`,
+                  })),
+                  initialIndex: activePhoto,
+                })
+              }
               className="block aspect-[16/10] w-full cursor-zoom-in overflow-hidden rounded-xl bg-black"
             >
               {vehicle.images[activePhoto] && (
                 <Image
-                  src={vehicle.images[activePhoto]}
+                  src={getMediaUrl(vehicle.images[activePhoto], "large")}
                   alt={`${vehicle.brand} ${vehicle.model}, photo ${activePhoto + 1}`}
                   width={1200}
                   height={800}
@@ -378,14 +415,17 @@ export default function VehicleDetailPage({
                       startX: event.clientX,
                       startScrollLeft: strip.scrollLeft,
                       didDrag: false,
+                      pointerId: event.pointerId,
                     };
-                    strip.setPointerCapture(event.pointerId);
                   }}
                   onPointerMove={(event) => {
                     const drag = photoDragRef.current;
-                    if (!drag) return;
+                    if (!drag || event.pointerId !== drag.pointerId) return;
                     const delta = event.clientX - drag.startX;
-                    if (Math.abs(delta) > 4) drag.didDrag = true;
+                    if (Math.abs(delta) > 4 && !drag.didDrag) {
+                      drag.didDrag = true;
+                      event.currentTarget.setPointerCapture(drag.pointerId);
+                    }
                     if (drag.didDrag && vehiclePhotoStripRef.current) {
                       vehiclePhotoStripRef.current.scrollLeft =
                         drag.startScrollLeft - delta;
@@ -394,6 +434,9 @@ export default function VehicleDetailPage({
                   onPointerUp={() => {
                     if (photoDragRef.current?.didDrag) {
                       suppressPhotoClickRef.current = true;
+                      window.setTimeout(() => {
+                        suppressPhotoClickRef.current = false;
+                      }, 0);
                     }
                     photoDragRef.current = null;
                   }}
@@ -421,7 +464,7 @@ export default function VehicleDetailPage({
                       }`}
                     >
                       <Image
-                        src={image}
+                        src={getMediaUrl(image, "thumbnail")}
                         alt=""
                         width={64}
                         height={64}
@@ -469,12 +512,16 @@ export default function VehicleDetailPage({
                 </p>
               </div>
             )}
-            {hasPendingReport && !vehicle.isSold && !vehicle.isRemoved && (
-              <p className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
-                Sale actions are paused while this vehicle report is reviewed.
-              </p>
-            )}
-            {!hasPendingReport &&
+            {vehicle.isPublic !== false &&
+              hasPendingReport &&
+              !vehicle.isSold &&
+              !vehicle.isRemoved && (
+                <p className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
+                  Sale actions are paused while this vehicle report is reviewed.
+                </p>
+              )}
+            {vehicle.isPublic !== false &&
+              !hasPendingReport &&
               !vehicle.isSold &&
               !vehicle.isRemoved &&
               (isOwner && hasPendingSales ? (
@@ -501,54 +548,53 @@ export default function VehicleDetailPage({
                       : "Request sale confirmation"}
                 </button>
               ))}
-            {!isOwner &&
-              !vehicle.isSold &&
-              !vehicle.isRemoved &&
-              vehicle.owner && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError("");
-                    setContactDialog("contact");
-                  }}
-                  className="w-full rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-accent/60 hover:text-accent"
-                >
-                  Contact owner
-                </button>
-              )}
-            {isOwner && pendingSales.length > 0 && (
-              <section className="space-y-3 border-t border-zinc-800 pt-4">
-                <h3 className="font-medium">Sale requests</h3>
-                {pendingSales.map((sale) => (
-                  <div
-                    key={sale.id}
-                    className="rounded-lg border border-zinc-800 p-3"
-                  >
-                    <p className="text-sm text-zinc-200">
-                      A staff member requests to mark this vehicle sold.
-                    </p>
-                    <div className="mt-2 flex gap-2">
-                      <button
-                        type="button"
-                        disabled={working || hasPendingReport}
-                        onClick={() => void answerSale(sale.id, "CONFIRMED")}
-                        className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-zinc-950"
-                      >
-                        Confirm sold
-                      </button>
-                      <button
-                        type="button"
-                        disabled={working}
-                        onClick={() => void answerSale(sale.id, "DECLINED")}
-                        className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300"
-                      >
-                        Decline
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </section>
+            {canContactOwner && !vehicle.isSold && !vehicle.isRemoved && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  setContactDialog("contact");
+                }}
+                className="w-full rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-accent/60 hover:text-accent"
+              >
+                Contact vehicle owner
+              </button>
             )}
+            {isOwner &&
+              vehicle.isPublic !== false &&
+              pendingSales.length > 0 && (
+                <section className="space-y-3 border-t border-zinc-800 pt-4">
+                  <h3 className="font-medium">Sale requests</h3>
+                  {pendingSales.map((sale) => (
+                    <div
+                      key={sale.id}
+                      className="rounded-lg border border-zinc-800 p-3"
+                    >
+                      <p className="text-sm text-zinc-200">
+                        A staff member requests to mark this vehicle sold.
+                      </p>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          disabled={working || hasPendingReport}
+                          onClick={() => void answerSale(sale.id, "CONFIRMED")}
+                          className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-zinc-950"
+                        >
+                          Confirm sold
+                        </button>
+                        <button
+                          type="button"
+                          disabled={working}
+                          onClick={() => void answerSale(sale.id, "DECLINED")}
+                          className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              )}
           </section>
         </div>
       </div>
@@ -681,7 +727,7 @@ export default function VehicleDetailPage({
         </div>
       )}
 
-      {contactDialog && !isOwner && vehicle.owner && (
+      {contactDialog && canContactOwner && contactPhone && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <button
             type="button"
@@ -718,10 +764,10 @@ export default function VehicleDetailPage({
             </div>
             <div className="mt-3 flex items-center rounded-xl border border-zinc-700 bg-zinc-900">
               <a
-                href={`tel:${vehicle.owner.phone}`}
+                href={`tel:${contactPhone}`}
                 className="min-w-0 flex-1 truncate px-4 py-3 font-medium text-accent"
               >
-                {vehicle.owner.phone}
+                {contactPhone}
               </a>
               <button
                 type="button"
@@ -773,30 +819,11 @@ export default function VehicleDetailPage({
       )}
 
       {preview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
-          <button
-            type="button"
-            aria-label="Close image"
-            onClick={() => setPreview(null)}
-            className="absolute inset-0 size-full cursor-zoom-out"
-          />
-          <Image
-            src={preview}
-            alt={`${vehicle.brand} ${vehicle.model}`}
-            width={1800}
-            height={1400}
-            unoptimized
-            className="relative z-10 max-h-[90vh] max-w-[90vw] object-contain"
-          />
-          <button
-            type="button"
-            aria-label="Close image"
-            onClick={() => setPreview(null)}
-            className="absolute right-4 top-4 z-20 rounded-full border border-black/20 bg-white p-2 text-black shadow-lg transition hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <X aria-hidden="true" className="size-5" />
-          </button>
-        </div>
+        <ImageLightbox
+          images={preview.images}
+          initialIndex={preview.initialIndex}
+          onClose={() => setPreview(null)}
+        />
       )}
     </main>
   );

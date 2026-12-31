@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
+import { getMediaUrl } from "@/lib/media-url";
 
 type Report = {
   id: number;
@@ -162,11 +163,11 @@ export default function ReportsPanel() {
                     Submitted proof
                   </h4>
                   <div className="mt-2 flex flex-wrap gap-3">
-                    {report.proofFiles.map((file, index) =>
+                    {report.proofFiles.map((file) =>
                       file.toLowerCase().endsWith(".pdf") ? (
                         <a
                           key={file}
-                          href={`/api/reports/files/${report.id}/${index}`}
+                          href={getMediaUrl(file)}
                           target="_blank"
                           rel="noreferrer"
                           className="flex items-center rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-sm text-accent hover:border-accent/60"
@@ -176,14 +177,14 @@ export default function ReportsPanel() {
                       ) : (
                         <a
                           key={file}
-                          href={`/api/reports/files/${report.id}/${index}`}
+                          href={getMediaUrl(file)}
                           target="_blank"
                           rel="noreferrer"
                           aria-label="Open submitted proof image in a new tab"
                           className="overflow-hidden rounded-lg border border-zinc-700 hover:border-accent/60"
                         >
                           <Image
-                            src={`/api/reports/files/${report.id}/${index}`}
+                            src={getMediaUrl(file, "thumbnail")}
                             alt="Submitted proof"
                             width={180}
                             height={140}

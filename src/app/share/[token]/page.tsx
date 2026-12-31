@@ -3,6 +3,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { getMediaUrl } from "@/lib/media-url";
 import { prisma } from "@/lib/prisma";
 import { hashVehicleShareToken } from "@/lib/vehicle-share";
 
@@ -42,6 +43,7 @@ async function TemporaryVehicleShareContent({
       expiresAt: true,
       vehicle: {
         select: {
+          isPublic: true,
           brand: true,
           model: true,
           color: true,
@@ -56,7 +58,9 @@ async function TemporaryVehicleShareContent({
       },
     },
   });
-  if (!share || share.expiresAt <= new Date()) notFound();
+  if (!share || share.expiresAt <= new Date() || !share.vehicle.isPublic) {
+    notFound();
+  }
 
   const { vehicle } = share;
   const number = new Intl.NumberFormat("en-BD");
@@ -83,7 +87,7 @@ async function TemporaryVehicleShareContent({
             {vehicle.images.map((image, index) => (
               <Image
                 key={image}
-                src={image}
+                src={getMediaUrl(image, "display")}
                 alt={`${vehicle.brand} ${vehicle.model} photo ${index + 1}`}
                 width={1200}
                 height={800}

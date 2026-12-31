@@ -40,6 +40,7 @@ export async function POST(
     },
   });
   if (!vehicle) return errorResponse("Vehicle not found", 404);
+  if (!vehicle.isPublic) return errorResponse("Vehicle not found", 404);
 
   const isPubliclyAvailable =
     vehicle.isPublic &&

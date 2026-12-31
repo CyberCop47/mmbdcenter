@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { getMediaUrl } from "@/lib/media-url";
 
 type Report = {
   id: number;
@@ -17,10 +18,6 @@ type Report = {
     chassisNumber: string;
   };
 };
-
-function proofUrl(reportId: number, index: number) {
-  return `/api/reports/files/${reportId}/${index}`;
-}
 
 export default function MyReportsPanel() {
   const [reports, setReports] = useState<Report[]>([]);
@@ -163,7 +160,7 @@ export default function MyReportsPanel() {
                   {report.proofFiles.map((file, index) => (
                     <a
                       key={file}
-                      href={proofUrl(report.id, index)}
+                      href={getMediaUrl(file)}
                       target="_blank"
                       rel="noreferrer"
                       className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-accent hover:border-accent/60"

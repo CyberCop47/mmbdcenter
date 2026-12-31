@@ -5,7 +5,6 @@ export type VehicleModeOption = {
 
 export type PublicSiteSettings = {
   siteName: string;
-  logoUrl: string | null;
   minPrice: number;
   maxPrice: number;
   minMileage: number;
